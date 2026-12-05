@@ -29,6 +29,8 @@ export type Highlight = {
   /** The PDF page where the passage starts. */
   pageNumber: number;
   createdAt: number;
+  /** What the reader wrote about the passage; absent when they wrote nothing. */
+  note?: string;
 };
 
 /** A PDF page the reader marked to come back to; the same page in both reading modes. */

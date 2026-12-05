@@ -85,7 +85,10 @@ export const ChapterText = memo(function ChapterText({
   );
 });
 
-/** A block's text with its highlighted runs marked; each mark can be activated to act on its highlight. */
+/**
+ * A block's text with its highlighted runs marked; each mark can be activated to act on its
+ * highlight. A dotted underline tells the highlights that have a note.
+ */
 function HighlightedText({ block, highlights }: { block: ChapterBlock; highlights: Highlight[] }) {
   return paragraphSegments(block.text, block.paragraphIndex, highlights).map((segment, segmentIndex) =>
     segment.highlightId ? (
@@ -93,7 +96,11 @@ function HighlightedText({ block, highlights }: { block: ChapterBlock; highlight
         key={segmentIndex}
         data-highlight-id={segment.highlightId}
         tabIndex={0}
-        className="cursor-pointer rounded-xs bg-highlight-amber text-on-highlight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        className={`cursor-pointer rounded-xs bg-highlight-amber text-on-highlight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+          highlights.find(({ id }) => id === segment.highlightId)?.note
+            ? "underline decoration-on-highlight/60 decoration-dotted decoration-1 underline-offset-4"
+            : ""
+        }`}
       >
         {segment.text}
       </mark>

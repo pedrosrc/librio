@@ -36,7 +36,7 @@ export function ReflowedReader({ book, chapters, initialProgress }: ReflowedRead
   const searchParams = useSearchParams();
   const router = useRouter();
   const { bookmarks, toggleBookmark } = useBookmarks(book.id);
-  const { highlights, addHighlight, removeHighlight } = useHighlights(book.id);
+  const { highlights, saveHighlight, removeHighlight } = useHighlights(book.id);
   // A page asked for in the URL (`?page=`), such as a bookmark, maybe within a chapter (`?chapter=`), such as a highlight.
   const requestedPage = parsePageNumber(searchParams.get("page"), book.pageCount);
   const requestedPageChapterIndex = parseChapterIndex(searchParams.get("chapter"), chapters.length);
@@ -87,7 +87,7 @@ export function ReflowedReader({ book, chapters, initialProgress }: ReflowedRead
       bookmarks={bookmarks}
       onBookmarkToggle={toggleBookmark}
       highlights={highlights}
-      onHighlightAdd={addHighlight}
+      onHighlightSave={saveHighlight}
       onHighlightRemove={removeHighlight}
     />
   );
@@ -103,7 +103,7 @@ type ChapterReaderProps = {
   onBookmarkToggle: (pageNumber: number) => void;
   /** Highlights of the whole book. */
   highlights: Highlight[];
-  onHighlightAdd: (highlight: Highlight, replacedHighlights: Highlight[]) => void;
+  onHighlightSave: (highlight: Highlight, replacedHighlights?: Highlight[]) => void;
   onHighlightRemove: (highlightId: string) => void;
 };
 
@@ -116,7 +116,7 @@ function ChapterReader({
   bookmarks,
   onBookmarkToggle,
   highlights,
-  onHighlightAdd,
+  onHighlightSave,
   onHighlightRemove,
 }: ChapterReaderProps) {
   const chapter = chapters[chapterIndex];
@@ -193,7 +193,7 @@ function ChapterReader({
         chapter={chapter}
         chapterIndex={chapterIndex}
         chapterHighlights={chapterHighlights}
-        onHighlightAdd={onHighlightAdd}
+        onHighlightSave={onHighlightSave}
         onHighlightRemove={onHighlightRemove}
       />
       <ChapterNavigation

@@ -223,6 +223,15 @@ describe("BookDetails", () => {
     expect(screen.getByText(/Nenhum trecho destacado ainda/)).toBeDefined();
   });
 
+  test("shows the note written on a highlight below its passage", async () => {
+    bookLoaded(book, content);
+    vi.mocked(listHighlights).mockResolvedValue([{ ...highlight, note: "Sobre a solidão." }]);
+    render(<BookDetails bookId="cartas" />);
+
+    const highlights = within(await screen.findByRole("tabpanel", { name: "Destaques (1)" }));
+    expect(highlights.getByText("Sobre a solidão.").textContent).toBe("Nota Sobre a solidão.");
+  });
+
   test("shows the bookmarks first for a PDF without text, which has no passages to highlight", async () => {
     bookLoaded(book, { chapters: [] });
     render(<BookDetails bookId="cartas" />);

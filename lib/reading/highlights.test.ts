@@ -5,6 +5,7 @@ import {
   createHighlight,
   paragraphSegments,
   passageText,
+  withNote,
 } from "./highlights";
 import type { Highlight } from "./types";
 
@@ -55,6 +56,7 @@ describe("createHighlight", () => {
       createdAt: 5_000,
     });
     expect(created.id).toEqual(expect.any(String));
+    expect(created).not.toHaveProperty("note");
     expect(replacedHighlights).toEqual([]);
   });
 
@@ -76,6 +78,22 @@ describe("createHighlight", () => {
     expect(replacedHighlights).toEqual([before, after]);
   });
 
+  test("keeps the notes of the highlights it joins, in reading order", () => {
+    const later = { ...highlight("later", [1, 10], [2, 5]), note: "Segunda nota" };
+    const unnoted = highlight("unnoted", [1, 0], [1, 5]);
+    const earlier = { ...highlight("earlier", [0, 4], [0, 20]), note: "Primeira nota" };
+
+    const { highlight: created } = createHighlight({
+      bookId: "cartas",
+      chapterIndex: 0,
+      paragraphs,
+      range: { start: { paragraphIndex: 0, offset: 10 }, end: { paragraphIndex: 1, offset: 12 } },
+      chapterHighlights: [later, unnoted, earlier],
+    });
+
+    expect(created.note).toBe("Primeira nota\n\nSegunda nota");
+  });
+
   test("keeps highlights that only touch the passage apart", () => {
     const touching = highlight("touching", [0, 0], [0, 10]);
 
@@ -88,6 +106,19 @@ describe("createHighlight", () => {
     });
 
     expect(replacedHighlights).toEqual([]);
+  });
+});
+
+describe("withNote", () => {
+  test("writes the note without its blank ends", () => {
+    expect(withNote(highlight("passage", [0, 0], [0, 5]), "  Uma nota.\n").note).toBe("Uma nota.");
+  });
+
+  test("removes the note when it is blank", () => {
+    const noted = { ...highlight("passage", [0, 0], [0, 5]), note: "Uma nota." };
+
+    expect(withNote(noted, "  \n ")).not.toHaveProperty("note");
+    expect(noted.note).toBe("Uma nota.");
   });
 });
 
