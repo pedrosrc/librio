@@ -73,10 +73,10 @@ export function ImportListItem({ item, onConfirmOriginalOnly, onDismiss }: Impor
             </div>
           </div>
           <Link
-            href="/"
+            href={`/books/${item.summary.bookId}`}
             className="shrink-0 rounded-sm text-label-lg text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
-            Ver na biblioteca →
+            Abrir livro →
           </Link>
         </li>
       );

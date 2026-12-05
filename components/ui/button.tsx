@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes } from "react";
 
-type ButtonVariant = "primary" | "secondary" | "tertiary";
+type ButtonVariant = "primary" | "secondary" | "tertiary" | "danger";
 
 type ButtonSize = "sm" | "md";
 
@@ -21,6 +21,7 @@ const variantClassNames: Record<ButtonVariant, string> = {
     "border border-outline-strong bg-surface text-on-surface hover:bg-surface-subtle",
   tertiary:
     "text-on-surface-muted hover:bg-surface-subtle hover:text-on-surface",
+  danger: "bg-error text-on-error hover:opacity-90",
 };
 
 const sizeClassNames: Record<ButtonSize, string> = {

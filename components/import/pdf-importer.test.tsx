@@ -107,6 +107,9 @@ describe("PdfImporter", () => {
       expect.objectContaining({ chapters: expect.any(Array) }),
     );
     expect(screen.getByRole("status").textContent).toBe("2 volumes importados");
+    expect(
+      importListItem("Cartas.pdf").getByRole("link", { name: "Abrir livro →" }).getAttribute("href"),
+    ).toBe("/books/id-Cartas.pdf");
   });
 
   test("accepts files dropped on the drop zone", async () => {
