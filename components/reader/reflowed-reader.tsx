@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import type { Book } from "@/lib/books/types";
 import { toChapterBlocks } from "@/lib/reading/chapter-blocks";
 import { resolveChapterIndex } from "@/lib/reading/reading-location";
-import type { ReadingProgress } from "@/lib/reading/types";
+import type { ReadingPosition, ReadingProgress } from "@/lib/reading/types";
 import type { Chapter } from "@/lib/text-reflow/types";
 import { ChapterNavigation } from "./chapter-navigation";
 import { ChapterText } from "./chapter-text";
@@ -25,10 +25,10 @@ export function ReflowedReader({ book, chapters, initialProgress }: ReflowedRead
     initialProgress,
     chapters.length,
   );
-  // Only the chapter the reader stopped in, as it was when the book was opened, is scrolled back to.
-  const [resumeProgress] = useState(initialProgress);
+  // A chapter opens where the reader last was only if that was in this chapter; any other opens at the top.
+  const [latestPosition, setLatestPosition] = useState<ReadingPosition | undefined>(initialProgress);
   const resumeParagraphIndex =
-    resumeProgress?.chapterIndex === chapterIndex ? resumeProgress.paragraphIndex : null;
+    latestPosition?.chapterIndex === chapterIndex ? latestPosition.paragraphIndex : null;
 
   return (
     <ChapterReader
@@ -37,6 +37,7 @@ export function ReflowedReader({ book, chapters, initialProgress }: ReflowedRead
       chapters={chapters}
       chapterIndex={chapterIndex}
       resumeParagraphIndex={resumeParagraphIndex}
+      onPositionChange={setLatestPosition}
     />
   );
 }
@@ -46,9 +47,16 @@ type ChapterReaderProps = {
   chapters: Chapter[];
   chapterIndex: number;
   resumeParagraphIndex: number | null;
+  onPositionChange: (position: ReadingPosition) => void;
 };
 
-function ChapterReader({ book, chapters, chapterIndex, resumeParagraphIndex }: ChapterReaderProps) {
+function ChapterReader({
+  book,
+  chapters,
+  chapterIndex,
+  resumeParagraphIndex,
+  onPositionChange,
+}: ChapterReaderProps) {
   const chapter = chapters[chapterIndex];
   const blocks = useMemo(() => toChapterBlocks(chapter), [chapter]);
   const { chapterTextRef, currentBlock } = useReadingPosition({
@@ -56,6 +64,7 @@ function ChapterReader({ book, chapters, chapterIndex, resumeParagraphIndex }: C
     chapterIndex,
     blocks,
     resumeParagraphIndex,
+    onPositionChange,
   });
   const pageNumber = currentBlock?.pageNumber ?? chapter.startPageNumber;
 

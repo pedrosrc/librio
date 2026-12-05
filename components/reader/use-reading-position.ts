@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ChapterBlock } from "@/lib/reading/chapter-blocks";
 import { findItemAtThreshold } from "@/lib/reading/reading-location";
 import { saveReadingProgress } from "@/lib/reading/reading-progress-repository";
+import type { ReadingPosition } from "@/lib/reading/types";
 
 /** Distance from the top of the viewport, below the sticky top bar, where the reader is considered to be. */
 const READING_LINE_OFFSET = 96;
@@ -15,6 +16,7 @@ type UseReadingPositionOptions = {
   blocks: ChapterBlock[];
   /** Paragraph to scroll back to when the chapter opens; `null` opens it at the top. */
   resumeParagraphIndex: number | null;
+  onPositionChange: (position: ReadingPosition) => void;
 };
 
 /**
@@ -26,24 +28,19 @@ export function useReadingPosition({
   chapterIndex,
   blocks,
   resumeParagraphIndex,
+  onPositionChange,
 }: UseReadingPositionOptions) {
   const chapterTextRef = useRef<HTMLElement>(null);
   const [currentBlockIndex, setCurrentBlockIndex] = useState(() =>
     findResumeBlockIndex(blocks, resumeParagraphIndex),
   );
-  const latestBlockIndex = useRef(currentBlockIndex);
+  const resumeBlockIndex = useRef(currentBlockIndex);
 
   useEffect(() => {
-    latestBlockIndex.current = currentBlockIndex;
-  }, [currentBlockIndex]);
+    const resumeElement = findBlockElements(chapterTextRef.current)[resumeBlockIndex.current];
 
-  // Runs when the chapter opens and again when Next.js shows the preserved reader after
-  // navigating back to it, so the reader returns to the block being read, not to the top.
-  useEffect(() => {
-    const blockElement = findBlockElements(chapterTextRef.current)[latestBlockIndex.current];
-
-    if (latestBlockIndex.current > 0 && blockElement) {
-      blockElement.scrollIntoView({ block: "start" });
+    if (resumeBlockIndex.current > 0 && resumeElement) {
+      resumeElement.scrollIntoView({ block: "start" });
     } else {
       window.scrollTo({ top: 0 });
     }
@@ -91,14 +88,16 @@ export function useReadingPosition({
   useEffect(() => {
     if (!currentBlock) return;
 
-    saveReadingProgress(bookId, {
+    const position: ReadingPosition = {
       chapterIndex,
       paragraphIndex: currentBlock.paragraphIndex,
       pageNumber: currentBlock.pageNumber,
-    }).catch(() => {
+    };
+    onPositionChange(position);
+    saveReadingProgress(bookId, position).catch(() => {
       // Losing a progress update must not interrupt reading; the next position change retries.
     });
-  }, [bookId, chapterIndex, currentBlock]);
+  }, [bookId, chapterIndex, currentBlock, onPositionChange]);
 
   return { chapterTextRef, currentBlock };
 }

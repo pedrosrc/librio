@@ -94,7 +94,9 @@ describe("BookDetails", () => {
     });
     render(<BookDetails bookId="cartas" />);
 
-    expect(await screen.findByRole("link", { name: "Continuar lendo" })).toBeDefined();
+    expect(
+      (await screen.findByRole("link", { name: "Continuar lendo" })).getAttribute("href"),
+    ).toBe("/books/cartas/read?chapter=2");
     expect(screen.getByText("Você parou em Carta II · p. 94")).toBeDefined();
     expect(screen.getByText("64%")).toBeDefined();
     expect(screen.getByRole("progressbar", { name: "Progresso de leitura" }).getAttribute("aria-valuenow")).toBe("64");

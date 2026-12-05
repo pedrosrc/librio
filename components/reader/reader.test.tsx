@@ -147,39 +147,56 @@ describe("Reader", () => {
     expect(screen.getByText("p. 94 de 148")).toBeDefined();
   });
 
-  test("returns to the paragraph being read when the preserved reader is shown again", async () => {
-    searchParams = new URLSearchParams("chapter=2");
+  test("reopens at the progress saved while the preserved reader was hidden", async () => {
     bookLoaded();
-    const { rerender } = render(
-      <Activity mode="visible">
+    const renderReader = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
         <Reader bookId="cartas" />
-      </Activity>,
+      </Activity>
     );
-    const paragraphs = await screen.findAllByText(/parágrafo da segunda carta/);
-    vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(5000);
-    vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
-    paragraphs.forEach((element, paragraphIndex) => {
-      element.getBoundingClientRect = () => ({ top: -200 + paragraphIndex * 130 }) as DOMRect;
-    });
-    await act(async () => {
-      fireEvent.scroll(window);
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-    });
+    const { rerender } = render(renderReader("visible"));
+    await screen.findByRole("heading", { level: 1, name: "Carta I" });
 
-    rerender(
-      <Activity mode="hidden">
-        <Reader bookId="cartas" />
-      </Activity>,
-    );
-    vi.mocked(Element.prototype.scrollIntoView).mockClear();
-    rerender(
-      <Activity mode="visible">
-        <Reader bookId="cartas" />
-      </Activity>,
-    );
+    rerender(renderReader("hidden"));
+    vi.mocked(getReadingProgress).mockResolvedValue({
+      bookId: "cartas",
+      chapterIndex: 1,
+      paragraphIndex: 2,
+      pageNumber: 94,
+      updatedAt: 0,
+    });
+    vi.mocked(saveReadingProgress).mockClear();
+    rerender(renderReader("visible"));
 
-    await vi.waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
-    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(paragraphs[2]);
+    expect(await screen.findByRole("heading", { level: 1, name: "Carta II" })).toBeDefined();
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(
+      screen.getByText("Terceiro parágrafo da segunda carta."),
+    );
+    expect(vi.mocked(saveReadingProgress).mock.calls.map(([, position]) => position.chapterIndex)).not.toContain(0);
+  });
+
+  test("opens at the top a chapter the reader moved away from", async () => {
+    searchParams = new URLSearchParams("chapter=1");
+    bookLoaded(content, { bookId: "cartas", chapterIndex: 0, paragraphIndex: 2, pageNumber: 4, updatedAt: 0 });
+    const { rerender } = render(<Reader bookId="cartas" />);
+    await screen.findByRole("heading", { level: 1, name: "Carta I" });
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
+
+    searchParams = new URLSearchParams("chapter=2");
+    rerender(<Reader bookId="cartas" />);
+    await screen.findByRole("heading", { level: 1, name: "Carta II" });
+    searchParams = new URLSearchParams("chapter=1");
+    vi.mocked(window.scrollTo).mockClear();
+    rerender(<Reader bookId="cartas" />);
+    await screen.findByRole("heading", { level: 1, name: "Carta I" });
+
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
+    expect(saveReadingProgress).toHaveBeenLastCalledWith("cartas", {
+      chapterIndex: 0,
+      paragraphIndex: 1,
+      pageNumber: 3,
+    });
   });
 
   test("ignores scrolling that reaches the reader while it is hidden", async () => {

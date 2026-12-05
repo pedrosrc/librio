@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import { memo, type Ref } from "react";
 import type { ChapterBlock } from "@/lib/reading/chapter-blocks";
 import type { Chapter } from "@/lib/text-reflow/types";
 
@@ -10,7 +10,14 @@ type ChapterTextProps = {
   blocks: ChapterBlock[];
 };
 
-export function ChapterText({ ref, chapter, chapterNumber, chapterCount, blocks }: ChapterTextProps) {
+/** Memoized because the reader re-renders on every paragraph change while the text stays the same. */
+export const ChapterText = memo(function ChapterText({
+  ref,
+  chapter,
+  chapterNumber,
+  chapterCount,
+  blocks,
+}: ChapterTextProps) {
   const firstParagraphIndex = blocks.find((block) => block.kind === "paragraph")?.paragraphIndex;
 
   return (
@@ -49,4 +56,4 @@ export function ChapterText({ ref, chapter, chapterNumber, chapterCount, blocks 
       )}
     </article>
   );
-}
+});

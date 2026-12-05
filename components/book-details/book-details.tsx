@@ -49,6 +49,9 @@ type BookOverviewProps = {
 function BookOverview({ book, content, progress }: BookOverviewProps) {
   const chapterCount = content.chapters.length;
   const currentChapter = progress && content.chapters[progress.chapterIndex];
+  const readHref = currentChapter
+    ? `/books/${book.id}/read?chapter=${progress.chapterIndex + 1}`
+    : `/books/${book.id}/read`;
 
   return (
     <article className="mx-auto max-w-6xl space-y-16">
@@ -84,7 +87,10 @@ function BookOverview({ book, content, progress }: BookOverviewProps) {
 
           <div className="flex flex-wrap items-center gap-3">
             {chapterCount > 0 && (
-              <Link href={`/books/${book.id}/read`} className={buttonClassName({ variant: "primary" })}>
+              <Link
+                href={readHref}
+                className={buttonClassName({ variant: "primary" })}
+              >
                 <BookOpen aria-hidden className="size-4" strokeWidth={1.5} />
                 {currentChapter ? "Continuar lendo" : "Começar a ler"}
               </Link>

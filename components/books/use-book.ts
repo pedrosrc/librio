@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { getBook, getBookContent } from "@/lib/books/book-repository";
 import type { Book, BookContent } from "@/lib/books/types";
 import { getReadingProgress } from "@/lib/reading/reading-progress-repository";
@@ -20,6 +20,12 @@ export type BookState =
 /** Loads a book with its content and reading progress from the browser storage. */
 export function useBook(bookId: string): BookState {
   const [loadedBook, setLoadedBook] = useState<{ bookId: string; state: BookState } | null>(null);
+
+  // Next.js keeps hidden routes alive in <Activity>. Forgetting the book when hidden makes a
+  // returning page reload it, since reading progress may have changed elsewhere meanwhile.
+  useLayoutEffect(() => {
+    return () => setLoadedBook(null);
+  }, []);
 
   useEffect(() => {
     let isCurrent = true;
