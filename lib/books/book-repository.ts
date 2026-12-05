@@ -1,7 +1,13 @@
 import { getDatabase } from "@/lib/storage/database";
-import type { Book, NewBook } from "./types";
+import type { Book, BookContent, NewBook } from "./types";
 
-export async function addBook(newBook: NewBook, file: Blob): Promise<Book> {
+const BOOK_STORES = ["books", "bookFiles", "bookContents"] as const;
+
+export async function addBook(
+  newBook: NewBook,
+  file: Blob,
+  content: BookContent,
+): Promise<Book> {
   const book: Book = {
     ...newBook,
     id: crypto.randomUUID(),
@@ -9,10 +15,11 @@ export async function addBook(newBook: NewBook, file: Blob): Promise<Book> {
   };
 
   const database = await getDatabase();
-  const transaction = database.transaction(["books", "bookFiles"], "readwrite");
+  const transaction = database.transaction(BOOK_STORES, "readwrite");
   await Promise.all([
     transaction.objectStore("books").add(book),
     transaction.objectStore("bookFiles").add({ bookId: book.id, file }),
+    transaction.objectStore("bookContents").add({ ...content, bookId: book.id }),
     transaction.done,
   ]);
 
@@ -39,12 +46,23 @@ export async function getBookFile(bookId: string): Promise<Blob | undefined> {
   return bookFileRecord?.file;
 }
 
+export async function getBookContent(
+  bookId: string,
+): Promise<BookContent | undefined> {
+  const database = await getDatabase();
+  const contentRecord = await database.get("bookContents", bookId);
+  if (!contentRecord) return undefined;
+
+  return { chapters: contentRecord.chapters };
+}
+
 export async function deleteBook(bookId: string): Promise<void> {
   const database = await getDatabase();
-  const transaction = database.transaction(["books", "bookFiles"], "readwrite");
+  const transaction = database.transaction(BOOK_STORES, "readwrite");
   await Promise.all([
-    transaction.objectStore("books").delete(bookId),
-    transaction.objectStore("bookFiles").delete(bookId),
+    ...BOOK_STORES.map((storeName) =>
+      transaction.objectStore(storeName).delete(bookId),
+    ),
     transaction.done,
   ]);
 }

@@ -26,8 +26,27 @@ describe("getDatabase", () => {
     expect(secondConnection).toBe(firstConnection);
   });
 
+  test("upgrades a version 1 database without losing books", async () => {
+    const versionOneDatabase = await openDB("librio", 1, {
+      upgrade(database) {
+        database.createObjectStore("books", { keyPath: "id" }).createIndex("importedAt", "importedAt");
+        database.createObjectStore("bookFiles", { keyPath: "bookId" });
+      },
+    });
+    await versionOneDatabase.put("books", { id: "existing-book", importedAt: 1 });
+    versionOneDatabase.close();
+
+    const connection = await databaseModule.getDatabase();
+
+    expect(connection.version).toBe(2);
+    expect(connection.objectStoreNames.contains("bookContents")).toBe(true);
+    await expect(connection.get("books", "existing-book")).resolves.toMatchObject({
+      id: "existing-book",
+    });
+  });
+
   test("retries opening after a failed attempt", async () => {
-    const newerDatabase = await openDB("librio", 2);
+    const newerDatabase = await openDB("librio", 3);
     newerDatabase.close();
 
     await expect(databaseModule.getDatabase()).rejects.toMatchObject({
@@ -58,7 +77,7 @@ describe("getDatabase", () => {
   test("releases the connection when another tab upgrades the schema", async () => {
     await databaseModule.getDatabase();
 
-    const upgradedDatabase = await openDB("librio", 2);
+    const upgradedDatabase = await openDB("librio", 3);
     upgradedDatabase.close();
 
     await expect(databaseModule.getDatabase()).rejects.toMatchObject({

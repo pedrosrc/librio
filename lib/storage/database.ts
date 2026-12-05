@@ -1,12 +1,16 @@
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
-import type { Book } from "@/lib/books/types";
+import type { Book, BookContent } from "@/lib/books/types";
 
 const DATABASE_NAME = "librio";
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 
 type BookFileRecord = {
   bookId: string;
   file: Blob;
+};
+
+type BookContentRecord = BookContent & {
+  bookId: string;
 };
 
 export interface LibrioDatabaseSchema extends DBSchema {
@@ -18,6 +22,10 @@ export interface LibrioDatabaseSchema extends DBSchema {
   bookFiles: {
     key: string;
     value: BookFileRecord;
+  };
+  bookContents: {
+    key: string;
+    value: BookContentRecord;
   };
 }
 
@@ -43,6 +51,9 @@ function openLibrioDatabase(): Promise<LibrioDatabase> {
           });
           bookStore.createIndex("importedAt", "importedAt");
           database.createObjectStore("bookFiles", { keyPath: "bookId" });
+        }
+        if (oldVersion < 2) {
+          database.createObjectStore("bookContents", { keyPath: "bookId" });
         }
       },
       blocking() {
