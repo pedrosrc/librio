@@ -83,9 +83,16 @@ function bookLoaded(loadedContent: BookContent = content, progress?: ReadingProg
   vi.mocked(getReadingProgress).mockResolvedValue(progress);
 }
 
+/**
+ * Renders the reader and waits for its mount effects. The page observers are registered
+ * together with the opening scroll, the scroll listener and the first saved page.
+ */
 async function renderReader() {
   render(<OriginalReader bookId="cartas" />);
-  return screen.findAllByRole("img", { name: /^Página \d de 5$/ });
+  const pages = await screen.findAllByRole("img", { name: /^Página \d de 5$/ });
+  await vi.waitFor(() => expect(FakeIntersectionObserver.instances.size).toBe(pages.length));
+
+  return pages;
 }
 
 beforeEach(() => {

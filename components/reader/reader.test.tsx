@@ -61,6 +61,21 @@ function bookLoaded(loadedContent: BookContent = content, progress?: Awaited<Ret
   vi.mocked(getReadingProgress).mockResolvedValue(progress);
 }
 
+function openingScrollCount() {
+  return (
+    vi.mocked(window.scrollTo).mock.calls.length +
+    vi.mocked(Element.prototype.scrollIntoView).mock.calls.length
+  );
+}
+
+/**
+ * Waits for a chapter's opening scroll. It runs together with the rest of the reader's
+ * mount effects, so the scroll listener is in place and the first position is saved.
+ */
+async function waitForChapterToOpen(scrollsBefore = 0) {
+  await vi.waitFor(() => expect(openingScrollCount()).toBeGreaterThan(scrollsBefore));
+}
+
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
@@ -81,6 +96,7 @@ describe("Reader", () => {
     render(<Reader bookId="cartas" />);
 
     expect(await screen.findByRole("heading", { level: 1, name: "Carta I" })).toBeDefined();
+    await waitForChapterToOpen();
     expect(screen.getByText("Capítulo 1 de 2")).toBeDefined();
     expect(within(screen.getByRole("article")).queryAllByText("Carta I")).toHaveLength(1);
     expect(screen.getByText("Você me pergunta se os seus versos são bons.")).toBeDefined();
@@ -92,13 +108,11 @@ describe("Reader", () => {
     expect(screen.getByRole("link", { name: "Voltar para Cartas a um Jovem Poeta" }).getAttribute("href")).toBe(
       "/books/cartas",
     );
-    await vi.waitFor(() => {
-      expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
-      expect(saveReadingProgress).toHaveBeenCalledWith("cartas", {
-        chapterIndex: 0,
-        paragraphIndex: 1,
-        pageNumber: 3,
-      });
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
+    expect(saveReadingProgress).toHaveBeenCalledWith("cartas", {
+      chapterIndex: 0,
+      paragraphIndex: 1,
+      pageNumber: 3,
     });
   });
 
@@ -119,6 +133,7 @@ describe("Reader", () => {
     render(<Reader bookId="cartas" />);
 
     const resumedParagraph = await screen.findByText("Terceiro parágrafo da segunda carta.");
+    await waitForChapterToOpen();
 
     expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts[0]).toBe(resumedParagraph);
     expect(screen.getByText("p. 94 de 148")).toBeDefined();
@@ -130,6 +145,7 @@ describe("Reader", () => {
     bookLoaded();
     render(<Reader bookId="cartas" />);
     const paragraphs = await screen.findAllByText(/parágrafo da segunda carta/);
+    await waitForChapterToOpen();
     vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(5000);
     vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
     paragraphs.forEach((element, paragraphIndex) => {
@@ -153,6 +169,7 @@ describe("Reader", () => {
     bookLoaded(content, { bookId: "cartas", chapterIndex: 1, paragraphIndex: 2, pageNumber: 95, updatedAt: 0 });
     render(<Reader bookId="cartas" />);
     const paragraphs = await screen.findAllByText(/parágrafo da segunda carta/);
+    await waitForChapterToOpen();
 
     expect(saveReadingProgress).not.toHaveBeenCalled();
 
@@ -177,6 +194,7 @@ describe("Reader", () => {
     bookLoaded();
     render(<Reader bookId="cartas" />);
     const paragraphs = await screen.findAllByText(/parágrafo da segunda carta/);
+    await waitForChapterToOpen();
     vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(5000);
     vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
     paragraphs.forEach((element, paragraphIndex) => {
@@ -203,6 +221,7 @@ describe("Reader", () => {
     );
     const { rerender } = render(renderReader("visible"));
     await screen.findByRole("heading", { level: 1, name: "Carta I" });
+    await waitForChapterToOpen();
 
     rerender(renderReader("hidden"));
     vi.mocked(getReadingProgress).mockResolvedValue({
@@ -216,8 +235,10 @@ describe("Reader", () => {
     rerender(renderReader("visible"));
 
     expect(await screen.findByRole("heading", { level: 1, name: "Carta II" })).toBeDefined();
-    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(
-      screen.getByText("Terceiro parágrafo da segunda carta."),
+    await vi.waitFor(() =>
+      expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(
+        screen.getByText("Terceiro parágrafo da segunda carta."),
+      ),
     );
     expect(vi.mocked(saveReadingProgress).mock.calls.map(([, position]) => position.chapterIndex)).not.toContain(0);
   });
@@ -227,23 +248,24 @@ describe("Reader", () => {
     bookLoaded(content, { bookId: "cartas", chapterIndex: 0, paragraphIndex: 2, pageNumber: 4, updatedAt: 0 });
     const { rerender } = render(<Reader bookId="cartas" />);
     await screen.findByRole("heading", { level: 1, name: "Carta I" });
+    await waitForChapterToOpen();
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
 
     searchParams = new URLSearchParams("chapter=2");
     rerender(<Reader bookId="cartas" />);
     await screen.findByRole("heading", { level: 1, name: "Carta II" });
+    await waitForChapterToOpen(1);
     searchParams = new URLSearchParams("chapter=1");
     vi.mocked(window.scrollTo).mockClear();
     rerender(<Reader bookId="cartas" />);
     await screen.findByRole("heading", { level: 1, name: "Carta I" });
+    await waitForChapterToOpen(1);
 
-    await vi.waitFor(() => {
-      expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
-      expect(saveReadingProgress).toHaveBeenLastCalledWith("cartas", {
-        chapterIndex: 0,
-        paragraphIndex: 1,
-        pageNumber: 3,
-      });
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
+    expect(saveReadingProgress).toHaveBeenLastCalledWith("cartas", {
+      chapterIndex: 0,
+      paragraphIndex: 1,
+      pageNumber: 3,
     });
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
   });
@@ -253,6 +275,7 @@ describe("Reader", () => {
     bookLoaded();
     render(<Reader bookId="cartas" />);
     await screen.findAllByText(/parágrafo da segunda carta/);
+    await waitForChapterToOpen();
     vi.mocked(saveReadingProgress).mockClear();
     vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([] as unknown as DOMRectList);
 
@@ -269,6 +292,7 @@ describe("Reader", () => {
     bookLoaded();
     render(<Reader bookId="cartas" />);
     await screen.findAllByText(/parágrafo da segunda carta/);
+    await waitForChapterToOpen();
     vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(window.innerHeight);
     vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
 
