@@ -26,6 +26,7 @@ type TestPdfLine = {
 type TestPdfOutlineEntry = {
   title: string;
   pageNumber: number;
+  children?: TestPdfOutlineEntry[];
 };
 
 type TestPdfOptions = {
@@ -66,20 +67,28 @@ export function createTestPdf({ title, author, pages, outline = [] }: TestPdfOpt
 
   objects[pagesId - 1] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageIds.length} >>`;
 
-  let outlineReference = "";
-  if (outline.length > 0) {
-    const outlinesId = reserveObject();
-    const entryIds = outline.map(() => reserveObject());
-    outline.forEach((entry, index) => {
+  /** Writes sibling outline entries under a parent and returns the First/Last/Count keys. */
+  const addOutlineLevel = (entries: TestPdfOutlineEntry[], parentId: number): string => {
+    const entryIds = entries.map(() => reserveObject());
+    entries.forEach((entry, index) => {
       const siblings = [
         index > 0 ? `/Prev ${entryIds[index - 1]} 0 R` : "",
         index < entryIds.length - 1 ? `/Next ${entryIds[index + 1]} 0 R` : "",
       ].join(" ");
+      const children = entry.children?.length
+        ? addOutlineLevel(entry.children, entryIds[index])
+        : "";
       objects[entryIds[index] - 1] =
-        `<< /Title (${escapePdfString(entry.title)}) /Parent ${outlinesId} 0 R ${siblings} /Dest [${pageIds[entry.pageNumber - 1]} 0 R /XYZ 0 792 0] >>`;
+        `<< /Title (${escapePdfString(entry.title)}) /Parent ${parentId} 0 R ${siblings} ${children} /Dest [${pageIds[entry.pageNumber - 1]} 0 R /XYZ 0 792 0] >>`;
     });
-    objects[outlinesId - 1] =
-      `<< /Type /Outlines /First ${entryIds[0]} 0 R /Last ${entryIds[entryIds.length - 1]} 0 R /Count ${entryIds.length} >>`;
+
+    return `/First ${entryIds[0]} 0 R /Last ${entryIds[entryIds.length - 1]} 0 R /Count ${entryIds.length}`;
+  };
+
+  let outlineReference = "";
+  if (outline.length > 0) {
+    const outlinesId = reserveObject();
+    objects[outlinesId - 1] = `<< /Type /Outlines ${addOutlineLevel(outline, outlinesId)} >>`;
     outlineReference = ` /Outlines ${outlinesId} 0 R`;
   }
 

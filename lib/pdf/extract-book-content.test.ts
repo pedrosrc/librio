@@ -60,6 +60,18 @@ describe("extractBookContent", () => {
     expect(content.chapters.map((chapter) => chapter.title)).toEqual(["Carta I", "Carta II"]);
   });
 
+  test("detects chapter headings when the outline only names the book", async () => {
+    const { content } = await extractFromTestPdf({
+      pages: [
+        [{ text: "Carta I", y: 740, fontSize: 24 }, ...firstLetter],
+        [{ text: "Carta II", y: 740, fontSize: 24 }, ...secondLetter],
+      ],
+      outline: [{ title: "Cartas a um Jovem Poeta", pageNumber: 1 }],
+    });
+
+    expect(content.chapters.map((chapter) => chapter.title)).toEqual(["Carta I", "Carta II"]);
+  });
+
   test("uses the book title for a single chapter when no structure is found", async () => {
     const { content } = await extractFromTestPdf({ pages: [firstLetter] });
 
