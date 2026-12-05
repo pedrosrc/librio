@@ -5,6 +5,7 @@ import type { TextFragment } from "./types";
 export type Line = {
   text: string;
   x: number;
+  endX: number;
   y: number;
   fontSize: number;
 };
@@ -20,6 +21,7 @@ const SAME_LINE_TOLERANCE = 0.5;
 const WORD_GAP_RATIO = 0.2;
 const BACKWARD_JUMP_RATIO = 1;
 const DROP_CAP_RATIO = 1.5;
+const DROP_CAP_SIDE_TOLERANCE = 0.5;
 const PAGE_NUMBER_MAX_FONT_RATIO = 1.15;
 
 const PAGE_NUMBER_PATTERN = /^\d{1,4}$/;
@@ -80,7 +82,8 @@ function isDropCapLine(line: LineInProgress, fragment: TextFragment) {
   return (
     line.fragments.length === 1 &&
     SINGLE_LETTER_PATTERN.test(onlyFragment.text) &&
-    onlyFragment.fontSize >= fragment.fontSize * DROP_CAP_RATIO
+    onlyFragment.fontSize >= fragment.fontSize * DROP_CAP_RATIO &&
+    endsBeforeText(onlyFragment.x + onlyFragment.width, fragment)
   );
 }
 
@@ -103,6 +106,7 @@ function finishLine(line: LineInProgress): Line {
   return {
     text: line.text.replace(/\s+/g, " ").trim(),
     x: Math.min(...bodyFragments.map((fragment) => fragment.x)),
+    endX: line.endX,
     y: line.y,
     fontSize,
   };
@@ -115,12 +119,8 @@ function attachDropCaps(lines: Line[]): Line[] {
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
     const nextLine = lines[index + 1];
-    const isDropCap =
-      nextLine &&
-      SINGLE_LETTER_PATTERN.test(line.text) &&
-      line.fontSize >= nextLine.fontSize * DROP_CAP_RATIO;
 
-    if (isDropCap) {
+    if (nextLine && isSeparateDropCap(line, nextLine)) {
       result.push({ ...nextLine, text: joinDropCap(line.text, nextLine.text) });
       index++;
     } else {
@@ -129,6 +129,33 @@ function attachDropCaps(lines: Line[]): Line[] {
   }
 
   return result;
+}
+
+/**
+ * A drop cap sits beside the first lines of its paragraph: its baseline is level
+ * with or below the first text line, within its own height, and it ends where the
+ * text begins. A large one-letter chapter numeral ("I", "V") sits above the text
+ * or overlaps it horizontally, so it is left as a line of its own.
+ */
+function isSeparateDropCap(line: Line, nextLine: Line) {
+  const baselineDrop = nextLine.y - line.y;
+  const sitsBesideText =
+    baselineDrop >= -nextLine.fontSize * DROP_CAP_SIDE_TOLERANCE &&
+    baselineDrop <= line.fontSize;
+
+  return (
+    SINGLE_LETTER_PATTERN.test(line.text) &&
+    line.fontSize >= nextLine.fontSize * DROP_CAP_RATIO &&
+    sitsBesideText &&
+    endsBeforeText(line.endX, nextLine)
+  );
+}
+
+function endsBeforeText(
+  dropCapEndX: number,
+  text: { x: number; fontSize: number },
+) {
+  return dropCapEndX <= text.x + text.fontSize * DROP_CAP_SIDE_TOLERANCE;
 }
 
 /**

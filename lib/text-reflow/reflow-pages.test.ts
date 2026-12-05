@@ -191,6 +191,27 @@ describe("reflowPages — drop caps", () => {
   });
 });
 
+describe("reflowPages — one-letter chapter numerals", () => {
+  const chapterText = [
+    fragment("Era uma vez uma casa antiga no alto.", { y: 600 }),
+    fragment("O vento soprava forte naquela noite.", { y: 584 }),
+  ];
+
+  test.each([
+    ["centered well above the text", fragment("I", { fontSize: 30, x: 300, y: 720, width: 10 })],
+    ["at the margin just above the text", fragment("I", { fontSize: 30, x: 72, y: 630, width: 10 })],
+    ["aligned with the text, close above it", fragment("V", { fontSize: 30, x: 72, y: 620, width: 18 })],
+  ])("keeps a numeral %s as its own chapter", (_placement, numeral) => {
+    const paragraphs = reflowPages([[numeral, ...chapterText]]);
+    const chapters = buildChapters(paragraphs, { outline: [], fallbackTitle: "Livro" });
+
+    expect(chapters.map((chapter) => chapter.title)).toEqual([numeral.text]);
+    expect(paragraphTexts(chapters[0].paragraphs)).toEqual([
+      "Era uma vez uma casa antiga no alto. O vento soprava forte naquela noite.",
+    ]);
+  });
+});
+
 describe("reflowPages — page numbers", () => {
   test("drops page numbers at the bottom and top of the page", () => {
     const paragraphs = reflowSinglePage([
