@@ -19,6 +19,8 @@ Sufixos: sem sufixo = cores do tema claro; `-dark` = cores do tema escuro; `-bla
 
 No app: `app/favicon.ico` (bloco oliva, 16/32/48 px), `app/icon.svg` (símbolo transparente que alterna a cor com `prefers-color-scheme`) e `app/apple-icon.png` (180 px). No cabeçalho, `components/layout/librio-logo.tsx` usa o corte pequeno com `currentColor`.
 
+Para compartilhamento e instalação: `app/opengraph-image.png` (1200 × 630, assinatura horizontal com o slogan em Newsreader itálico, usada também no cartão do X/Twitter) e `public/icons/` (ícones 192/512 px e a versão `maskable` do manifesto, com o símbolo dentro da zona segura de 80%).
+
 ## Cores
 
 | Papel | Tema claro | Tema escuro |

@@ -78,6 +78,12 @@ Abra [http://localhost:3000](http://localhost:3000) no navegador.
 | `npm run test:watch` | Executa os testes em modo observação |
 | `npx tsc --noEmit` | Verifica os tipos do TypeScript |
 
+### Variáveis de ambiente
+
+| Variável | Descrição |
+| --- | --- |
+| `NEXT_PUBLIC_SITE_URL` | URL pública do app (ex.: `https://librio.app`), usada para montar URLs absolutas das metatags, do `sitemap.xml` e do `robots.txt`. Na Vercel, se ausente, usa o domínio de produção do projeto; localmente, `http://localhost:3000`. |
+
 ### Estrutura
 
 ```
