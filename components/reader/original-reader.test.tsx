@@ -3,13 +3,16 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { getBook, getBookContent, getBookFile } from "@/lib/books/book-repository";
 import type { Book, BookContent } from "@/lib/books/types";
 import { openPdfDocument } from "@/lib/pdf/open-pdf-document";
+import { addBookmark, listBookmarks, removeBookmark } from "@/lib/reading/bookmark-repository";
 import { getReadingProgress, saveReadingProgress } from "@/lib/reading/reading-progress-repository";
 import type { ReadingProgress } from "@/lib/reading/types";
 import { OriginalReader } from "./original-reader";
 
 let searchParams = new URLSearchParams();
 
-vi.mock("next/navigation", () => ({ useSearchParams: () => searchParams }));
+const router = { push: vi.fn(), replace: vi.fn() };
+
+vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => searchParams }));
 vi.mock("@/lib/books/book-repository", () => ({
   getBook: vi.fn(),
   getBookContent: vi.fn(),
@@ -20,6 +23,11 @@ vi.mock("@/lib/reading/reading-progress-repository", () => ({
   saveReadingProgress: vi.fn(),
 }));
 vi.mock("@/lib/pdf/open-pdf-document", () => ({ openPdfDocument: vi.fn() }));
+vi.mock("@/lib/reading/bookmark-repository", () => ({
+  listBookmarks: vi.fn(),
+  addBookmark: vi.fn(),
+  removeBookmark: vi.fn(),
+}));
 
 const PAGE_COUNT = 5;
 
@@ -105,6 +113,9 @@ beforeEach(() => {
     close: closeDocument,
   });
   vi.mocked(saveReadingProgress).mockImplementation(async (bookId, position) => ({ ...position, bookId, updatedAt: 0 }));
+  vi.mocked(listBookmarks).mockResolvedValue([]);
+  vi.mocked(addBookmark).mockImplementation(async (bookId, pageNumber) => ({ bookId, pageNumber, createdAt: 0 }));
+  vi.mocked(removeBookmark).mockResolvedValue();
   window.scrollTo = vi.fn();
   Element.prototype.scrollIntoView = vi.fn();
   // jsdom does not implement modal dialogs.
@@ -203,12 +214,56 @@ describe("OriginalReader", () => {
     expect(modes.getByRole("link", { name: "PDF original" }).getAttribute("aria-current")).toBe("page");
   });
 
-  test("offers no reflowed mode nor table of contents for a PDF without text", async () => {
+  test("offers no reflowed mode nor chapters for a PDF without text, only its bookmarked pages", async () => {
     bookLoaded({ chapters: [] });
+    vi.mocked(listBookmarks).mockResolvedValue([{ bookId: "cartas", pageNumber: 2, createdAt: 0 }]);
     await renderReader();
 
     expect(screen.queryByRole("navigation", { name: "Modo de leitura" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Sumário" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sumário" }));
+    const contents = within(screen.getByRole("dialog", { name: "Sumário" }));
+    expect(contents.queryByRole("region", { name: "Capítulos" })).toBeNull();
+    expect(
+      await within(contents.getByRole("region", { name: "Marcadores" })).findByRole("button", {
+        name: "Página 2 p. 2",
+      }),
+    ).toBeDefined();
+  });
+
+  test("marks the page being read and unmarks it", async () => {
+    bookLoaded();
+    await renderReader();
+    const bookmarkButton = screen.getByRole("button", { name: "Marcar esta página" });
+    expect(bookmarkButton.getAttribute("aria-pressed")).toBe("false");
+
+    await act(async () => fireEvent.click(bookmarkButton));
+    expect(addBookmark).toHaveBeenCalledWith("cartas", 1);
+    expect(bookmarkButton.getAttribute("aria-pressed")).toBe("true");
+
+    await act(async () => fireEvent.click(bookmarkButton));
+    expect(removeBookmark).toHaveBeenCalledWith("cartas", 1);
+    expect(bookmarkButton.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  test("goes to a bookmarked page chosen in the drawer", async () => {
+    bookLoaded();
+    vi.mocked(listBookmarks).mockResolvedValue([{ bookId: "cartas", pageNumber: 4, createdAt: 0 }]);
+    const pages = await renderReader();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sumário" }));
+    const bookmarks = within(screen.getByRole("region", { name: "Marcadores" }));
+    fireEvent.click(await bookmarks.findByRole("button", { name: "Carta II p. 4" }));
+
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(pages[3]);
+    expect(screen.queryByRole("dialog", { name: "Sumário" })).toBeNull();
+  });
+
+  test("leaves the page asked for out of the URL once it is open", async () => {
+    searchParams = new URLSearchParams("page=2");
+    bookLoaded();
+    await renderReader();
+
+    expect(router.replace).toHaveBeenCalledWith("/books/cartas/original", { scroll: false });
   });
 
   test("marks the chapter of the current page and goes to the chapter chosen in the table of contents", async () => {

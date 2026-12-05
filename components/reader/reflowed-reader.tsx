@@ -1,12 +1,19 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useBookmarks } from "@/components/books/use-bookmarks";
 import type { Book } from "@/lib/books/types";
 import { toChapterBlocks } from "@/lib/reading/chapter-blocks";
-import { resolveChapterIndex } from "@/lib/reading/reading-location";
-import type { ReadingPosition, ReadingProgress } from "@/lib/reading/types";
+import {
+  parsePageNumber,
+  positionForPageStart,
+  resolveChapterIndex,
+} from "@/lib/reading/reading-location";
+import { saveReadingProgress } from "@/lib/reading/reading-progress-repository";
+import type { Bookmark, ReadingPosition, ReadingProgress } from "@/lib/reading/types";
 import type { Chapter } from "@/lib/text-reflow/types";
+import { BookmarkButton } from "./bookmark-button";
 import { ChapterNavigation } from "./chapter-navigation";
 import { ChapterText } from "./chapter-text";
 import { ContentsDrawer } from "./contents-drawer";
@@ -24,24 +31,55 @@ type ReflowedReaderProps = {
 
 export function ReflowedReader({ book, chapters, initialProgress }: ReflowedReaderProps) {
   const searchParams = useSearchParams();
-  const chapterIndex = resolveChapterIndex(
-    searchParams.get("chapter"),
-    initialProgress,
-    chapters.length,
-  );
+  const router = useRouter();
+  const { bookmarks, toggleBookmark } = useBookmarks(book.id);
+  // A page asked for in the URL (`?page=`), such as a bookmark.
+  const requestedPage = parsePageNumber(searchParams.get("page"), book.pageCount);
+  const requestedPosition = requestedPage === null ? null : positionForPageStart(chapters, requestedPage);
+  const chapterIndex =
+    requestedPosition?.chapterIndex ??
+    resolveChapterIndex(searchParams.get("chapter"), initialProgress, chapters.length);
   // A chapter opens where the reader last was only if that was in this chapter; any other opens at the top.
-  const [latestPosition, setLatestPosition] = useState<ReadingPosition | undefined>(initialProgress);
+  const [latestPosition, setLatestPosition] = useState<ReadingPosition | undefined>(
+    requestedPosition ?? initialProgress,
+  );
+  const [openedPage, setOpenedPage] = useState(requestedPage);
+  // Counts the pages opened while reading, so one in the chapter being read opens it again there.
+  const [pageOpenCount, setPageOpenCount] = useState(0);
+
+  if (requestedPage !== openedPage) {
+    setOpenedPage(requestedPage);
+    if (requestedPosition) {
+      setLatestPosition(requestedPosition);
+      setPageOpenCount((count) => count + 1);
+    }
+  }
+
+  useEffect(() => {
+    if (requestedPage === null) return;
+
+    const position = positionForPageStart(chapters, requestedPage);
+    saveReadingProgress(book.id, position).catch(() => {
+      // The reader is already at the page; the next position change saves it again.
+    });
+    // With the chapter instead of the page in the URL, showing this reader again resumes
+    // from wherever the reader went next rather than from the page opened.
+    router.replace(`/books/${book.id}/read?chapter=${position.chapterIndex + 1}`, { scroll: false });
+  }, [book.id, chapters, requestedPage, router]);
+
   const resumeParagraphIndex =
     latestPosition?.chapterIndex === chapterIndex ? latestPosition.paragraphIndex : null;
 
   return (
     <ChapterReader
-      key={chapterIndex}
+      key={`${chapterIndex}-${pageOpenCount}`}
       book={book}
       chapters={chapters}
       chapterIndex={chapterIndex}
       resumeParagraphIndex={resumeParagraphIndex}
       onPositionChange={setLatestPosition}
+      bookmarks={bookmarks}
+      onBookmarkToggle={toggleBookmark}
     />
   );
 }
@@ -52,6 +90,8 @@ type ChapterReaderProps = {
   chapterIndex: number;
   resumeParagraphIndex: number | null;
   onPositionChange: (position: ReadingPosition) => void;
+  bookmarks: Bookmark[];
+  onBookmarkToggle: (pageNumber: number) => void;
 };
 
 function ChapterReader({
@@ -60,6 +100,8 @@ function ChapterReader({
   chapterIndex,
   resumeParagraphIndex,
   onPositionChange,
+  bookmarks,
+  onBookmarkToggle,
 }: ChapterReaderProps) {
   const chapter = chapters[chapterIndex];
   const blocks = useMemo(() => toChapterBlocks(chapter), [chapter]);
@@ -98,6 +140,15 @@ function ChapterReader({
               chapters={chapters}
               currentChapterIndex={chapterIndex}
               onChapterSelect={openChapter}
+              bookmarks={bookmarks}
+              onBookmarkSelect={(bookmarkedPage) =>
+                router.push(`/books/${book.id}/read?page=${bookmarkedPage}`)
+              }
+            />
+            <BookmarkButton
+              pageNumber={pageNumber}
+              isBookmarked={bookmarks.some((bookmark) => bookmark.pageNumber === pageNumber)}
+              onToggle={() => onBookmarkToggle(pageNumber)}
             />
             <ReadingSettingsMenu />
           </>

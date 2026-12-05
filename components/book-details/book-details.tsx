@@ -8,6 +8,7 @@ import { ProgressBar } from "@/components/ui/progress-bar";
 import type { Book, BookContent } from "@/lib/books/types";
 import { BookColophon } from "./book-colophon";
 import { BookDetailsLoading } from "./book-details-loading";
+import { BookmarkList } from "./bookmark-list";
 import { DeleteBookButton } from "./delete-book-button";
 import { TableOfContents } from "./table-of-contents";
 import { useBook } from "@/components/books/use-book";
@@ -108,6 +109,7 @@ function BookOverview({ book, content, progress }: BookOverviewProps) {
       </div>
 
       <TableOfContents bookId={book.id} chapters={content.chapters} />
+      <BookmarkList bookId={book.id} chapters={content.chapters} />
     </article>
   );
 }

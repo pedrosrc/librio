@@ -1,3 +1,4 @@
+import { bookmarksOfBook } from "@/lib/reading/bookmark-repository";
 import { getDatabase } from "@/lib/storage/database";
 import type { Book, BookContent, NewBook } from "./types";
 
@@ -60,11 +61,12 @@ export async function getBookContent(
 
 export async function deleteBook(bookId: string): Promise<void> {
   const database = await getDatabase();
-  const transaction = database.transaction(BOOK_DATA_STORES, "readwrite");
+  const transaction = database.transaction([...BOOK_DATA_STORES, "bookmarks"], "readwrite");
   await Promise.all([
     ...BOOK_DATA_STORES.map((storeName) =>
       transaction.objectStore(storeName).delete(bookId),
     ),
+    transaction.objectStore("bookmarks").delete(bookmarksOfBook(bookId)),
     transaction.done,
   ]);
 }

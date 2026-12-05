@@ -29,12 +29,15 @@ export function resolvePageNumber(
   progress: ReadingProgress | undefined,
   pageCount: number,
 ): number {
-  const requestedPageNumber = Number(requestedPage);
-  if (requestedPage && Number.isInteger(requestedPageNumber)) {
-    return clamp(requestedPageNumber, 1, pageCount);
-  }
+  return parsePageNumber(requestedPage, pageCount) ?? clamp(progress?.pageNumber ?? 1, 1, pageCount);
+}
 
-  return clamp(progress?.pageNumber ?? 1, 1, pageCount);
+/** The page asked for in the URL (`?page=`), kept within the book; `null` when there is none. */
+export function parsePageNumber(requestedPage: string | null, pageCount: number): number | null {
+  const requestedPageNumber = Number(requestedPage);
+  if (!requestedPage || !Number.isInteger(requestedPageNumber)) return null;
+
+  return clamp(requestedPageNumber, 1, pageCount);
 }
 
 /**
@@ -62,6 +65,23 @@ export function positionForPage(chapters: Chapter[], pageNumber: number): Readin
   }
 
   return position;
+}
+
+/**
+ * Where the reflowed text opens a PDF page asked for directly, such as a bookmark: the first
+ * paragraph that starts on the page, which is where the reflowed reader marks a page, else
+ * the paragraph that continues onto it.
+ */
+export function positionForPageStart(chapters: Chapter[], pageNumber: number): ReadingPosition {
+  for (const [chapterIndex, chapter] of chapters.entries()) {
+    const paragraphIndex = chapter.paragraphs.findIndex(
+      (paragraph) => paragraph.pageNumber === pageNumber,
+    );
+
+    if (paragraphIndex !== -1) return { chapterIndex, paragraphIndex, pageNumber };
+  }
+
+  return positionForPage(chapters, pageNumber);
 }
 
 /** The chapter a PDF page belongs to: the last one starting on it or before it; `null` before the first. */

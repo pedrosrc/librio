@@ -6,10 +6,15 @@ import { getReadingProgress, saveReadingProgress } from "@/lib/reading/reading-p
 import { MemoryStorage } from "@/lib/storage/test-memory-storage";
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("@/lib/books/book-repository", () => ({ getBook: vi.fn(), getBookContent: vi.fn() }));
+vi.mock("@/lib/reading/bookmark-repository", () => ({
+  listBookmarks: vi.fn(async () => []),
+  addBookmark: vi.fn(),
+  removeBookmark: vi.fn(),
+}));
 vi.mock("@/lib/reading/reading-progress-repository", () => ({
   getReadingProgress: vi.fn(),
   saveReadingProgress: vi.fn(),

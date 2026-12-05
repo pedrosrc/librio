@@ -3,7 +3,9 @@ import type { Chapter } from "@/lib/text-reflow/types";
 import {
   chapterIndexAtPage,
   findItemAtThreshold,
+  parsePageNumber,
   positionForPage,
+  positionForPageStart,
   readingPercentage,
   resolveChapterIndex,
   resolvePageNumber,
@@ -135,5 +137,37 @@ describe("chapterIndexAtPage", () => {
   test("has no chapter before the first one or in a book without chapters", () => {
     expect(chapterIndexAtPage(chapters, 1)).toBeNull();
     expect(chapterIndexAtPage([], 4)).toBeNull();
+  });
+});
+
+describe("parsePageNumber", () => {
+  test("reads the page asked for, kept within the book", () => {
+    expect(parsePageNumber("12", 30)).toBe(12);
+    expect(parsePageNumber("99", 30)).toBe(30);
+    expect(parsePageNumber("0", 30)).toBe(1);
+  });
+
+  test("ignores a missing or invalid page", () => {
+    expect(parsePageNumber(null, 30)).toBeNull();
+    expect(parsePageNumber("", 30)).toBeNull();
+    expect(parsePageNumber("doze", 30)).toBeNull();
+    expect(parsePageNumber("2.5", 30)).toBeNull();
+  });
+});
+
+describe("positionForPageStart", () => {
+  const paragraph = (pageNumber: number) => ({ text: "Texto", pageNumber, fontSize: 11 });
+  const chapters: Chapter[] = [
+    { title: "Carta I", startPageNumber: 3, paragraphs: [paragraph(3), paragraph(4), paragraph(4), paragraph(6)] },
+    { title: "Carta II", startPageNumber: 8, paragraphs: [paragraph(8), paragraph(9)] },
+  ];
+
+  test("points to the first paragraph that starts on the page", () => {
+    expect(positionForPageStart(chapters, 4)).toEqual({ chapterIndex: 0, paragraphIndex: 1, pageNumber: 4 });
+    expect(positionForPageStart(chapters, 9)).toEqual({ chapterIndex: 1, paragraphIndex: 1, pageNumber: 9 });
+  });
+
+  test("falls back to the paragraph that continues onto a page with none of its own", () => {
+    expect(positionForPageStart(chapters, 5)).toEqual({ chapterIndex: 0, paragraphIndex: 2, pageNumber: 5 });
   });
 });
