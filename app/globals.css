@@ -1,26 +1,179 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Librio design tokens, sourced from the Stitch "Librio Editorial Reading System".
+ * Colors are exposed as runtime variables so a scope can switch palettes with
+ * data-theme="light | dark | sepia". Sepia is intended for the reading canvas only.
+ * Stitch radii map onto Tailwind defaults: xs 2px, sm 4px, md 6px, lg 8px, xl 12px.
+ */
+
+:root,
+[data-theme="light"] {
+  --background: #f7f5f0;
+  --surface: #ffffff;
+  --surface-subtle: #f5f0e6;
+  --on-surface: #25241f;
+  --on-surface-muted: #6d6a62;
+  --primary: #6f7758;
+  --on-primary: #ffffff;
+  --primary-container: #ecf5cf;
+  --on-primary-container: #2c331a;
+  --outline: #e5e1d8;
+  --outline-strong: #cac6bd;
+  --error: #a53a30;
+  --on-error: #ffffff;
+  --error-container: #ffedea;
+  --on-error-container: #650908;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --background: #171815;
+  --surface: #20211d;
+  --surface-subtle: #282924;
+  --on-surface: #eae8e1;
+  --on-surface-muted: #a5a49b;
+  --primary: #a6b18a;
+  --on-primary: #171e07;
+  --primary-container: #2c331a;
+  --on-primary-container: #dee7c1;
+  --outline: #33342e;
+  --outline-strong: #46483f;
+  --error: #ffb4aa;
+  --on-error: #410001;
+  --error-container: #650908;
+  --on-error-container: #ffdad5;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --background: #171815;
+    --surface: #20211d;
+    --surface-subtle: #282924;
+    --on-surface: #eae8e1;
+    --on-surface-muted: #a5a49b;
+    --primary: #a6b18a;
+    --on-primary: #171e07;
+    --primary-container: #2c331a;
+    --on-primary-container: #dee7c1;
+    --outline: #33342e;
+    --outline-strong: #46483f;
+    --error: #ffb4aa;
+    --on-error: #410001;
+    --error-container: #650908;
+    --on-error-container: #ffdad5;
+    color-scheme: dark;
+  }
+}
+
+[data-theme="sepia"] {
+  --background: #f1e8d6;
+  --surface: #eae0cc;
+  --surface-subtle: #eae0cc;
+  --on-surface: #362f24;
+  --on-surface-muted: #665d4f;
+  --primary: #5a6244;
+  --on-primary: #f1e8d6;
+  --primary-container: #dee7c1;
+  --on-primary-container: #2c331a;
+  --outline: #cec6b5;
+  --outline-strong: #b8af9c;
+  --error: #a53a30;
+  --on-error: #ffffff;
+  --error-container: #ffedea;
+  --on-error-container: #650908;
+  color-scheme: light;
 }
 
 @theme inline {
   --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-on-surface: var(--on-surface);
+  --color-on-surface-muted: var(--on-surface-muted);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-primary-container: var(--primary-container);
+  --color-on-primary-container: var(--on-primary-container);
+  --color-outline: var(--outline);
+  --color-outline-strong: var(--outline-strong);
+  --color-error: var(--error);
+  --color-on-error: var(--on-error);
+  --color-error-container: var(--error-container);
+  --color-on-error-container: var(--on-error-container);
+
+  --font-serif: var(--font-newsreader), ui-serif, Georgia, serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+@theme {
+  --color-highlight-amber: #f3e4b8;
+  --color-highlight-sage: #dee7c1;
+
+  --text-display-lg: 44px;
+  --text-display-lg--line-height: 50px;
+  --text-display-lg--letter-spacing: -0.5px;
+  --text-display-lg-mobile: 32px;
+  --text-display-lg-mobile--line-height: 38px;
+  --text-display-lg-mobile--letter-spacing: -0.25px;
+  --text-headline-lg: 34px;
+  --text-headline-lg--line-height: 42px;
+  --text-headline-lg--letter-spacing: -0.3px;
+  --text-headline-lg-mobile: 26px;
+  --text-headline-lg-mobile--line-height: 32px;
+  --text-headline-lg-mobile--letter-spacing: -0.2px;
+  --text-headline-md: 26px;
+  --text-headline-md--line-height: 34px;
+  --text-headline-md--letter-spacing: -0.2px;
+  --text-headline-sm: 20px;
+  --text-headline-sm--line-height: 28px;
+  --text-headline-sm--letter-spacing: -0.1px;
+  --text-headline-sm--font-weight: 500;
+  --text-reading-body: 19px;
+  --text-reading-body--line-height: 32px;
+  --text-reading-quote: 20px;
+  --text-reading-quote--line-height: 34px;
+  --text-title-md: 15px;
+  --text-title-md--line-height: 22px;
+  --text-title-md--letter-spacing: -0.1px;
+  --text-title-md--font-weight: 500;
+  --text-body-md: 14px;
+  --text-body-md--line-height: 22px;
+  --text-body-sm: 13px;
+  --text-body-sm--line-height: 20px;
+  --text-label-lg: 13px;
+  --text-label-lg--line-height: 18px;
+  --text-label-lg--letter-spacing: 0.1px;
+  --text-label-lg--font-weight: 500;
+  --text-label-sm: 11px;
+  --text-label-sm--line-height: 16px;
+  --text-label-sm--letter-spacing: 0.4px;
+  --text-label-sm--font-weight: 500;
+  --text-mono-sm: 12px;
+  --text-mono-sm--line-height: 18px;
+
+  --ease-state-change: ease-out;
+  --ease-theme-shift: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-popover-enter: cubic-bezier(0.2, 0, 0, 1);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--color-background);
+  color: var(--color-on-surface);
+  transition:
+    background-color 280ms var(--ease-theme-shift),
+    color 280ms var(--ease-theme-shift);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
