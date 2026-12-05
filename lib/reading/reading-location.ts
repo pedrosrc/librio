@@ -64,6 +64,13 @@ export function positionForPage(chapters: Chapter[], pageNumber: number): Readin
   return position;
 }
 
+/** The chapter a PDF page belongs to: the last one starting on it or before it; `null` before the first. */
+export function chapterIndexAtPage(chapters: Chapter[], pageNumber: number): number | null {
+  const chapterIndex = chapters.findLastIndex((chapter) => chapter.startPageNumber <= pageNumber);
+
+  return chapterIndex === -1 ? null : chapterIndex;
+}
+
 export function readingPercentage(pageNumber: number, pageCount: number) {
   if (pageCount <= 0) return 0;
 

@@ -5,7 +5,10 @@ import type { Book, BookContent } from "@/lib/books/types";
 import { getReadingProgress, saveReadingProgress } from "@/lib/reading/reading-progress-repository";
 import { MemoryStorage } from "@/lib/storage/test-memory-storage";
 
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/lib/books/book-repository", () => ({ getBook: vi.fn(), getBookContent: vi.fn() }));
 vi.mock("@/lib/reading/reading-progress-repository", () => ({
   getReadingProgress: vi.fn(),
@@ -46,9 +49,19 @@ async function renderReader() {
   await vi.waitFor(() => expect(window.scrollTo).toHaveBeenCalled());
 }
 
+function settingsPanelElement() {
+  // The closed popover counts as hidden in jsdom, which also leaves its accessible name empty;
+  // it is told apart from the table of contents, the reader's other dialog, by being a popover.
+  const panel = screen
+    .getAllByRole("dialog", { hidden: true })
+    .find((dialog) => dialog.hasAttribute("popover"));
+  if (!panel) throw new Error("The reading settings panel is not rendered.");
+
+  return panel;
+}
+
 function settingsPanel() {
-  // The closed popover counts as hidden in jsdom, which also leaves its accessible name empty.
-  return within(screen.getByRole("dialog", { hidden: true }));
+  return within(settingsPanelElement());
 }
 
 beforeEach(() => {
@@ -78,7 +91,7 @@ describe("reading settings", () => {
     expect(article.style.lineHeight).toBe("1.7");
     expect(article.style.maxWidth).toBe("65ch");
     expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
-    const panel = screen.getByRole("dialog", { hidden: true });
+    const panel = settingsPanelElement();
     expect(screen.getByRole("button", { name: "Configurações de leitura" }).getAttribute("popovertarget")).toBe(
       panel.id,
     );
