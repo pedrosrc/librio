@@ -9,3 +9,10 @@ export type ReadingProgress = ReadingPosition & {
   bookId: string;
   updatedAt: number;
 };
+
+/** A PDF page the reader marked to come back to; the same page in both reading modes. */
+export type Bookmark = {
+  bookId: string;
+  pageNumber: number;
+  createdAt: number;
+};

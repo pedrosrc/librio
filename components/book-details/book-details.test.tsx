@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { deleteBook, getBook, getBookContent } from "@/lib/books/book-repository";
+import { listBookmarks, removeBookmark } from "@/lib/reading/bookmark-repository";
 import { getReadingProgress } from "@/lib/reading/reading-progress-repository";
 import type { Book, BookContent } from "@/lib/books/types";
 import { formatFileSize } from "./book-colophon";
@@ -16,6 +17,10 @@ vi.mock("@/lib/books/book-repository", () => ({
 }));
 vi.mock("@/lib/reading/reading-progress-repository", () => ({
   getReadingProgress: vi.fn(async () => undefined),
+}));
+vi.mock("@/lib/reading/bookmark-repository", () => ({
+  listBookmarks: vi.fn(),
+  removeBookmark: vi.fn(),
 }));
 
 const book: Book = {
@@ -43,6 +48,8 @@ function bookLoaded(loadedBook: Book | undefined, loadedContent?: BookContent) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(listBookmarks).mockResolvedValue([]);
+  vi.mocked(removeBookmark).mockResolvedValue();
   // jsdom does not implement modal dialogs.
   HTMLDialogElement.prototype.showModal = function showModal() {
     this.setAttribute("open", "");
@@ -71,7 +78,7 @@ describe("BookDetails", () => {
       "/books/cartas/original",
     );
 
-    const tableOfContents = within(screen.getByRole("list"));
+    const tableOfContents = within(screen.getByRole("region", { name: "Sumário" }));
     expect(
       tableOfContents
         .getAllByRole("link")
@@ -125,6 +132,48 @@ describe("BookDetails", () => {
 
     expect(await screen.findByText("Você parou na p. 37")).toBeDefined();
     expect(screen.getByText("25%")).toBeDefined();
+  });
+
+  test("lists the bookmarked pages, opening them in the reflowed text, and removes them", async () => {
+    bookLoaded(book, content);
+    vi.mocked(listBookmarks).mockResolvedValue([
+      { bookId: "cartas", pageNumber: 2, createdAt: 0 },
+      { bookId: "cartas", pageNumber: 94, createdAt: 0 },
+    ]);
+    render(<BookDetails bookId="cartas" />);
+
+    const bookmarks = within(await screen.findByRole("region", { name: "Marcadores" }));
+    await bookmarks.findByRole("link", { name: "Carta II p. 94" });
+    expect(
+      bookmarks.getAllByRole("link").map((entry) => [entry.textContent, entry.getAttribute("href")]),
+    ).toEqual([
+      ["Página 2 p. 2", "/books/cartas/read?page=2"],
+      ["Carta II p. 94", "/books/cartas/read?page=94"],
+    ]);
+
+    fireEvent.click(bookmarks.getByRole("button", { name: "Remover o marcador da p. 2" }));
+
+    await vi.waitFor(() => expect(bookmarks.queryByRole("link", { name: "Página 2 p. 2" })).toBeNull());
+    expect(removeBookmark).toHaveBeenCalledWith("cartas", 2);
+  });
+
+  test("opens the bookmarked pages of a PDF without text in the original pages", async () => {
+    bookLoaded(book, { chapters: [] });
+    vi.mocked(listBookmarks).mockResolvedValue([{ bookId: "cartas", pageNumber: 7, createdAt: 0 }]);
+    render(<BookDetails bookId="cartas" />);
+
+    const bookmarks = within(await screen.findByRole("region", { name: "Marcadores" }));
+    expect(
+      (await bookmarks.findByRole("link", { name: "Página 7 p. 7" })).getAttribute("href"),
+    ).toBe("/books/cartas/original?page=7");
+  });
+
+  test("invites to bookmark pages when there are none", async () => {
+    bookLoaded(book, content);
+    render(<BookDetails bookId="cartas" />);
+
+    const bookmarks = within(await screen.findByRole("region", { name: "Marcadores" }));
+    expect(bookmarks.getByText(/Nenhuma página marcada ainda/)).toBeDefined();
   });
 
   test("explains when the book is not in this browser", async () => {

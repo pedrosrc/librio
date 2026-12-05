@@ -1,8 +1,9 @@
 "use client";
 
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useBookmarks } from "@/components/books/use-bookmarks";
 import type { Book } from "@/lib/books/types";
 import {
   chapterIndexAtPage,
@@ -12,6 +13,7 @@ import {
 import { saveReadingProgress } from "@/lib/reading/reading-progress-repository";
 import type { ReadingProgress } from "@/lib/reading/types";
 import type { Chapter } from "@/lib/text-reflow/types";
+import { BookmarkButton } from "./bookmark-button";
 import { ContentsDrawer } from "./contents-drawer";
 import { PageNavigation } from "./page-navigation";
 import { PdfPage } from "./pdf-page";
@@ -66,14 +68,17 @@ function PdfPagesReader({
   firstPageSize,
 }: PdfPagesReaderProps) {
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const { bookmarks, toggleBookmark } = useBookmarks(book.id);
   const pageCount = pdfDocument.numPages;
+  const requestedPage = searchParams.get("page");
   const pagesRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   const { itemIndex, scrollToItem } = useItemAtReadingLine({
     containerRef: pagesRef,
     itemSelector: "[data-page-number]",
     itemCount: pageCount,
-    initialItemIndex: resolvePageNumber(searchParams.get("page"), initialProgress, pageCount) - 1,
+    initialItemIndex: resolvePageNumber(requestedPage, initialProgress, pageCount) - 1,
   });
   const pageNumber = itemIndex + 1;
   const pageNumberAtZoom = useRef(pageNumber);
@@ -86,6 +91,12 @@ function PdfPagesReader({
   useLayoutEffect(() => {
     scrollToItem(pageNumberAtZoom.current - 1);
   }, [zoom, scrollToItem]);
+
+  // Without the page in the URL, showing this reader again resumes from wherever the reader
+  // went next rather than from the page opened.
+  useEffect(() => {
+    if (requestedPage !== null) router.replace(`/books/${book.id}/original`, { scroll: false });
+  }, [book.id, requestedPage, router]);
 
   // Opening on the page already saved keeps the saved position, which may point to a
   // paragraph further down that page than a page alone can tell.
@@ -110,15 +121,20 @@ function PdfPagesReader({
         pageNumber={pageNumber}
         controls={
           <>
-            {chapters.length > 0 && (
-              <ContentsDrawer
-                chapters={chapters}
-                currentChapterIndex={chapterIndexAtPage(chapters, pageNumber)}
-                onChapterSelect={(chapterIndex) =>
-                  scrollToItem(chapters[chapterIndex].startPageNumber - 1)
-                }
-              />
-            )}
+            <ContentsDrawer
+              chapters={chapters}
+              currentChapterIndex={chapterIndexAtPage(chapters, pageNumber)}
+              onChapterSelect={(chapterIndex) =>
+                scrollToItem(chapters[chapterIndex].startPageNumber - 1)
+              }
+              bookmarks={bookmarks}
+              onBookmarkSelect={(bookmarkedPage) => scrollToItem(bookmarkedPage - 1)}
+            />
+            <BookmarkButton
+              pageNumber={pageNumber}
+              isBookmarked={bookmarks.some((bookmark) => bookmark.pageNumber === pageNumber)}
+              onToggle={() => toggleBookmark(pageNumber)}
+            />
             <ZoomControls zoom={zoom} onZoomChange={setZoom} />
           </>
         }

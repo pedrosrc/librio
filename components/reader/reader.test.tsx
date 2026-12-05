@@ -3,6 +3,7 @@ import { Activity } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { getBook, getBookContent } from "@/lib/books/book-repository";
 import type { Book, BookContent } from "@/lib/books/types";
+import { addBookmark, listBookmarks, removeBookmark } from "@/lib/reading/bookmark-repository";
 import {
   getReadingProgress,
   saveReadingProgress,
@@ -11,10 +12,15 @@ import { Reader } from "./reader";
 
 let searchParams = new URLSearchParams();
 
-const router = { push: vi.fn() };
+const router = { push: vi.fn(), replace: vi.fn() };
 
 vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => searchParams }));
 vi.mock("@/lib/books/book-repository", () => ({ getBook: vi.fn(), getBookContent: vi.fn() }));
+vi.mock("@/lib/reading/bookmark-repository", () => ({
+  listBookmarks: vi.fn(),
+  addBookmark: vi.fn(),
+  removeBookmark: vi.fn(),
+}));
 vi.mock("@/lib/reading/reading-progress-repository", () => ({
   getReadingProgress: vi.fn(),
   saveReadingProgress: vi.fn(),
@@ -87,6 +93,9 @@ beforeEach(() => {
     bookId,
     updatedAt: 0,
   }));
+  vi.mocked(listBookmarks).mockResolvedValue([]);
+  vi.mocked(addBookmark).mockImplementation(async (bookId, pageNumber) => ({ bookId, pageNumber, createdAt: 0 }));
+  vi.mocked(removeBookmark).mockResolvedValue();
   // jsdom does not implement scrolling.
   window.scrollTo = vi.fn();
   Element.prototype.scrollIntoView = vi.fn();
@@ -362,6 +371,70 @@ describe("Reader", () => {
 
     expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
     expect(router.push).not.toHaveBeenCalled();
+  });
+
+  test("marks the page of the paragraph being read and unmarks it", async () => {
+    searchParams = new URLSearchParams("chapter=2");
+    bookLoaded();
+    render(<Reader bookId="cartas" />);
+    await screen.findByRole("heading", { level: 1, name: "Carta II" });
+    await waitForChapterToOpen();
+    const bookmarkButton = screen.getByRole("button", { name: "Marcar esta página" });
+
+    await act(async () => fireEvent.click(bookmarkButton));
+    expect(addBookmark).toHaveBeenCalledWith("cartas", 16);
+    expect(bookmarkButton.getAttribute("aria-pressed")).toBe("true");
+
+    await act(async () => fireEvent.click(bookmarkButton));
+    expect(removeBookmark).toHaveBeenCalledWith("cartas", 16);
+    expect(bookmarkButton.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  test("lists the bookmarks in the drawer and opens their page", async () => {
+    vi.mocked(listBookmarks).mockResolvedValue([{ bookId: "cartas", pageNumber: 94, createdAt: 0 }]);
+    bookLoaded();
+    render(<Reader bookId="cartas" />);
+    await screen.findByRole("heading", { level: 1, name: "Carta I" });
+    await waitForChapterToOpen();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sumário" }));
+    const bookmarks = within(screen.getByRole("region", { name: "Marcadores" }));
+    fireEvent.click(await bookmarks.findByRole("button", { name: "Carta II p. 94" }));
+
+    expect(router.push).toHaveBeenCalledWith("/books/cartas/read?page=94");
+  });
+
+  test("opens a page asked for in the URL, saves it and keeps only its chapter in the URL", async () => {
+    searchParams = new URLSearchParams("page=95");
+    bookLoaded();
+    render(<Reader bookId="cartas" />);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Carta II" })).toBeDefined();
+    await waitForChapterToOpen();
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(
+      screen.getByText("Quarto parágrafo da segunda carta."),
+    );
+    expect(saveReadingProgress).toHaveBeenCalledWith("cartas", { chapterIndex: 1, paragraphIndex: 3, pageNumber: 95 });
+    expect(screen.getByRole("button", { name: "Marcar esta página" }).title).toBe("Marcar a p. 95");
+    expect(router.replace).toHaveBeenCalledWith("/books/cartas/read?chapter=2", { scroll: false });
+  });
+
+  test("opens a page of the chapter being read there", async () => {
+    searchParams = new URLSearchParams("chapter=2");
+    bookLoaded();
+    const { rerender } = render(<Reader bookId="cartas" />);
+    await screen.findByRole("heading", { level: 1, name: "Carta II" });
+    await waitForChapterToOpen();
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+
+    searchParams = new URLSearchParams("page=94");
+    rerender(<Reader bookId="cartas" />);
+
+    await vi.waitFor(() =>
+      expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(
+        screen.getByText("Terceiro parágrafo da segunda carta."),
+      ),
+    );
   });
 
   test("points to the original pages when the PDF has no text", async () => {

@@ -38,16 +38,17 @@ describe("getDatabase", () => {
 
     const connection = await databaseModule.getDatabase();
 
-    expect(connection.version).toBe(3);
+    expect(connection.version).toBe(4);
     expect(connection.objectStoreNames.contains("bookContents")).toBe(true);
     expect(connection.objectStoreNames.contains("readingProgress")).toBe(true);
+    expect(connection.objectStoreNames.contains("bookmarks")).toBe(true);
     await expect(connection.get("books", "existing-book")).resolves.toMatchObject({
       id: "existing-book",
     });
   });
 
   test("retries opening after a failed attempt", async () => {
-    const newerDatabase = await openDB("librio", 4);
+    const newerDatabase = await openDB("librio", 5);
     newerDatabase.close();
 
     await expect(databaseModule.getDatabase()).rejects.toMatchObject({
@@ -78,7 +79,7 @@ describe("getDatabase", () => {
   test("releases the connection when another tab upgrades the schema", async () => {
     await databaseModule.getDatabase();
 
-    const upgradedDatabase = await openDB("librio", 4);
+    const upgradedDatabase = await openDB("librio", 5);
     upgradedDatabase.close();
 
     await expect(databaseModule.getDatabase()).rejects.toMatchObject({
