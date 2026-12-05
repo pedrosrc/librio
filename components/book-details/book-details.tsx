@@ -4,17 +4,20 @@ import { ArrowLeft, BookOpen, FileText } from "lucide-react";
 import Link from "next/link";
 import { BookCover } from "@/components/library/book-cover";
 import { buttonClassName } from "@/components/ui/button";
+import { ProgressBar } from "@/components/ui/progress-bar";
 import type { Book, BookContent } from "@/lib/books/types";
 import { BookColophon } from "./book-colophon";
 import { BookDetailsLoading } from "./book-details-loading";
 import { DeleteBookButton } from "./delete-book-button";
 import { TableOfContents } from "./table-of-contents";
-import { useBookDetails } from "./use-book-details";
+import { useBook } from "@/components/books/use-book";
+import { readingPercentage } from "@/lib/reading/reading-location";
+import type { ReadingProgress } from "@/lib/reading/types";
 
 export function BookDetails({ bookId }: { bookId: string }) {
-  const bookDetails = useBookDetails(bookId);
+  const bookState = useBook(bookId);
 
-  switch (bookDetails.status) {
+  switch (bookState.status) {
     case "loading":
       return <BookDetailsLoading />;
     case "failed":
@@ -27,12 +30,28 @@ export function BookDetails({ bookId }: { bookId: string }) {
     case "not-found":
       return <BookNotFound />;
     case "ready":
-      return <BookOverview book={bookDetails.book} content={bookDetails.content} />;
+      return (
+        <BookOverview
+          book={bookState.book}
+          content={bookState.content}
+          progress={bookState.progress}
+        />
+      );
   }
 }
 
-function BookOverview({ book, content }: { book: Book; content: BookContent }) {
+type BookOverviewProps = {
+  book: Book;
+  content: BookContent;
+  progress: ReadingProgress | undefined;
+};
+
+function BookOverview({ book, content, progress }: BookOverviewProps) {
   const chapterCount = content.chapters.length;
+  const currentChapter = progress && content.chapters[progress.chapterIndex];
+  const readHref = currentChapter
+    ? `/books/${book.id}/read?chapter=${progress.chapterIndex + 1}`
+    : `/books/${book.id}/read`;
 
   return (
     <article className="mx-auto max-w-6xl space-y-16">
@@ -58,11 +77,22 @@ function BookOverview({ book, content }: { book: Book; content: BookContent }) {
             )}
           </header>
 
+          {progress && currentChapter && (
+            <ReadingProgressSummary
+              chapterTitle={currentChapter.title}
+              pageNumber={progress.pageNumber}
+              pageCount={book.pageCount}
+            />
+          )}
+
           <div className="flex flex-wrap items-center gap-3">
             {chapterCount > 0 && (
-              <Link href={`/books/${book.id}/read`} className={buttonClassName({ variant: "primary" })}>
+              <Link
+                href={readHref}
+                className={buttonClassName({ variant: "primary" })}
+              >
                 <BookOpen aria-hidden className="size-4" strokeWidth={1.5} />
-                Começar a ler
+                {currentChapter ? "Continuar lendo" : "Começar a ler"}
               </Link>
             )}
             <Link
@@ -77,8 +107,30 @@ function BookOverview({ book, content }: { book: Book; content: BookContent }) {
         </div>
       </div>
 
-      <TableOfContents chapters={content.chapters} />
+      <TableOfContents bookId={book.id} chapters={content.chapters} />
     </article>
+  );
+}
+
+type ReadingProgressSummaryProps = {
+  chapterTitle: string;
+  pageNumber: number;
+  pageCount: number;
+};
+
+function ReadingProgressSummary({ chapterTitle, pageNumber, pageCount }: ReadingProgressSummaryProps) {
+  const percentage = readingPercentage(pageNumber, pageCount);
+
+  return (
+    <div className="space-y-2 rounded-sm border border-outline bg-surface p-4">
+      <div className="flex items-baseline justify-between gap-4">
+        <p className="min-w-0 truncate text-label-lg text-on-surface">
+          Você parou em {chapterTitle} · p. {pageNumber}
+        </p>
+        <p className="font-mono text-mono-sm tabular-nums text-primary">{percentage}%</p>
+      </div>
+      <ProgressBar value={percentage} label="Progresso de leitura" />
+    </div>
   );
 }
 

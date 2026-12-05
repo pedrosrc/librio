@@ -1,6 +1,12 @@
+import Link from "next/link";
 import type { Chapter } from "@/lib/text-reflow/types";
 
-export function TableOfContents({ chapters }: { chapters: Chapter[] }) {
+type TableOfContentsProps = {
+  bookId: string;
+  chapters: Chapter[];
+};
+
+export function TableOfContents({ bookId, chapters }: TableOfContentsProps) {
   return (
     <section aria-labelledby="table-of-contents-title" className="space-y-4">
       <h2
@@ -12,14 +18,18 @@ export function TableOfContents({ chapters }: { chapters: Chapter[] }) {
       {chapters.length > 0 ? (
         <ol className="divide-y divide-outline border-y border-outline">
           {chapters.map((chapter, chapterIndex) => (
-            <li
-              key={`${chapter.startPageNumber}-${chapterIndex}`}
-              className="flex items-baseline justify-between gap-6 py-3"
-            >
-              <span className="font-serif text-title-md text-on-surface">{chapter.title}</span>
-              <span className="shrink-0 font-mono text-mono-sm tabular-nums text-on-surface-muted">
-                p. {chapter.startPageNumber}
-              </span>
+            <li key={`${chapter.startPageNumber}-${chapterIndex}`}>
+              <Link
+                href={`/books/${bookId}/read?chapter=${chapterIndex + 1}`}
+                className="group flex items-baseline justify-between gap-6 rounded-xs py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <span className="font-serif text-title-md text-on-surface transition-colors duration-150 group-hover:text-primary">
+                  {chapter.title}
+                </span>
+                <span className="shrink-0 font-mono text-mono-sm tabular-nums text-on-surface-muted">
+                  p. {chapter.startPageNumber}
+                </span>
+              </Link>
             </li>
           ))}
         </ol>

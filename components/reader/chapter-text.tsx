@@ -1,0 +1,59 @@
+import { memo, type Ref } from "react";
+import type { ChapterBlock } from "@/lib/reading/chapter-blocks";
+import type { Chapter } from "@/lib/text-reflow/types";
+
+type ChapterTextProps = {
+  ref: Ref<HTMLElement>;
+  chapter: Chapter;
+  chapterNumber: number;
+  chapterCount: number;
+  blocks: ChapterBlock[];
+};
+
+/** Memoized because the reader re-renders on every paragraph change while the text stays the same. */
+export const ChapterText = memo(function ChapterText({
+  ref,
+  chapter,
+  chapterNumber,
+  chapterCount,
+  blocks,
+}: ChapterTextProps) {
+  const firstParagraphIndex = blocks.find((block) => block.kind === "paragraph")?.paragraphIndex;
+
+  return (
+    <article ref={ref} lang="pt-BR" className="mx-auto max-w-prose space-y-6">
+      <header className="space-y-2 border-b border-outline pb-6">
+        <p className="font-mono text-mono-sm uppercase tracking-widest text-on-surface-muted">
+          Capítulo {chapterNumber} de {chapterCount}
+        </p>
+        <h1 className="font-serif text-headline-lg-mobile text-balance md:text-headline-lg">
+          {chapter.title}
+        </h1>
+      </header>
+
+      {blocks.map((block) =>
+        block.kind === "heading" ? (
+          <h2
+            key={block.paragraphIndex}
+            data-paragraph-index={block.paragraphIndex}
+            className="scroll-mt-24 pt-4 font-serif text-headline-sm text-balance"
+          >
+            {block.text}
+          </h2>
+        ) : (
+          <p
+            key={block.paragraphIndex}
+            data-paragraph-index={block.paragraphIndex}
+            className={`scroll-mt-24 font-serif text-reading-body text-pretty hyphens-auto ${
+              block.paragraphIndex === firstParagraphIndex
+                ? "first-letter:float-left first-letter:pt-1 first-letter:pr-3 first-letter:font-serif first-letter:text-display-lg first-letter:leading-none first-letter:text-primary"
+                : ""
+            }`}
+          >
+            {block.text}
+          </p>
+        ),
+      )}
+    </article>
+  );
+});
