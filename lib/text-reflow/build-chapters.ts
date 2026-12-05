@@ -1,3 +1,4 @@
+import { predominantFontSize } from "./predominant-font-size";
 import type { Chapter, ChapterStart, Paragraph } from "./types";
 
 const FRONT_MATTER_TITLE = "Início";
@@ -57,7 +58,7 @@ function splitByOutline(
 }
 
 function splitByHeadings(paragraphs: Paragraph[]): Chapter[] {
-  const bodyFontSize = findBodyFontSize(paragraphs);
+  const bodyFontSize = predominantFontSize(paragraphs);
   const isHeading = (paragraph: Paragraph) =>
     paragraph.fontSize >= bodyFontSize * HEADING_FONT_SIZE_RATIO &&
     paragraph.text.length <= HEADING_MAX_LENGTH;
@@ -97,28 +98,4 @@ function splitByHeadings(paragraphs: Paragraph[]): Chapter[] {
 
 function createFrontMatter(startPageNumber: number): Chapter {
   return { title: FRONT_MATTER_TITLE, startPageNumber, paragraphs: [] };
-}
-
-/** The font size carrying the most text, which is the running body text in a book. */
-function findBodyFontSize(paragraphs: Paragraph[]) {
-  const textLengthByFontSize = new Map<number, number>();
-
-  for (const paragraph of paragraphs) {
-    const fontSize = Math.round(paragraph.fontSize * 10) / 10;
-    textLengthByFontSize.set(
-      fontSize,
-      (textLengthByFontSize.get(fontSize) ?? 0) + paragraph.text.length,
-    );
-  }
-
-  let bodyFontSize = 0;
-  let largestTextLength = -1;
-  for (const [fontSize, textLength] of textLengthByFontSize) {
-    if (textLength > largestTextLength) {
-      bodyFontSize = fontSize;
-      largestTextLength = textLength;
-    }
-  }
-
-  return bodyFontSize;
 }
