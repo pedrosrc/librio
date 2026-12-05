@@ -1,5 +1,10 @@
+import type { Metadata } from "next";
 import { LibraryBooks } from "@/components/library/library-books";
 import { PageIntro } from "@/components/layout/page-intro";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 export default function LibraryPage() {
   return (
