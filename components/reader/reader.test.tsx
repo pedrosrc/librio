@@ -487,7 +487,26 @@ describe("Reader", () => {
 
     expect(removeHighlight).toHaveBeenCalledWith("cartas", "segundo");
     expect(screen.queryByText("Segundo")).toBeNull();
-    expect(screen.getByText("Segundo parágrafo da segunda carta.")).toBeDefined();
+    // Focus stays in the text, at the paragraph that held the highlight.
+    expect(document.activeElement).toBe(screen.getByText("Segundo parágrafo da segunda carta."));
+  });
+
+  test("opens a page asked for within a chapter in that chapter, even where the previous one ends", async () => {
+    const sharingPage: BookContent = {
+      chapters: [
+        { ...content.chapters[0], paragraphs: [...content.chapters[0].paragraphs, paragraph("Fim da primeira carta.", 16)] },
+        content.chapters[1],
+      ],
+    };
+    searchParams = new URLSearchParams("chapter=2&page=16");
+    bookLoaded(sharingPage);
+    render(<Reader bookId="cartas" />);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Carta II" })).toBeDefined();
+    await vi.waitFor(() =>
+      expect(saveReadingProgress).toHaveBeenCalledWith("cartas", { chapterIndex: 1, paragraphIndex: 0, pageNumber: 16 }),
+    );
+    expect(router.replace).toHaveBeenCalledWith("/books/cartas/read?chapter=2", { scroll: false });
   });
 
   test("opens a page asked for in the URL, saves it and keeps only its chapter in the URL", async () => {

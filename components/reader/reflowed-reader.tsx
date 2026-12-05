@@ -7,6 +7,7 @@ import { useHighlights } from "@/components/books/use-highlights";
 import type { Book } from "@/lib/books/types";
 import { toChapterBlocks } from "@/lib/reading/chapter-blocks";
 import {
+  parseChapterIndex,
   parsePageNumber,
   positionForPageStart,
   resolveChapterIndex,
@@ -36,9 +37,11 @@ export function ReflowedReader({ book, chapters, initialProgress }: ReflowedRead
   const router = useRouter();
   const { bookmarks, toggleBookmark } = useBookmarks(book.id);
   const { highlights, addHighlight, removeHighlight } = useHighlights(book.id);
-  // A page asked for in the URL (`?page=`), such as a bookmark.
+  // A page asked for in the URL (`?page=`), such as a bookmark, maybe within a chapter (`?chapter=`), such as a highlight.
   const requestedPage = parsePageNumber(searchParams.get("page"), book.pageCount);
-  const requestedPosition = requestedPage === null ? null : positionForPageStart(chapters, requestedPage);
+  const requestedPageChapterIndex = parseChapterIndex(searchParams.get("chapter"), chapters.length);
+  const requestedPosition =
+    requestedPage === null ? null : positionForPageStart(chapters, requestedPage, requestedPageChapterIndex);
   const chapterIndex =
     requestedPosition?.chapterIndex ??
     resolveChapterIndex(searchParams.get("chapter"), initialProgress, chapters.length);
@@ -61,14 +64,14 @@ export function ReflowedReader({ book, chapters, initialProgress }: ReflowedRead
   useEffect(() => {
     if (requestedPage === null) return;
 
-    const position = positionForPageStart(chapters, requestedPage);
+    const position = positionForPageStart(chapters, requestedPage, requestedPageChapterIndex);
     saveReadingProgress(book.id, position).catch(() => {
       // The reader is already at the page; the next position change saves it again.
     });
     // With the chapter instead of the page in the URL, showing this reader again resumes
     // from wherever the reader went next rather than from the page opened.
     router.replace(`/books/${book.id}/read?chapter=${position.chapterIndex + 1}`, { scroll: false });
-  }, [book.id, chapters, requestedPage, router]);
+  }, [book.id, chapters, requestedPage, requestedPageChapterIndex, router]);
 
   const resumeParagraphIndex =
     latestPosition?.chapterIndex === chapterIndex ? latestPosition.paragraphIndex : null;

@@ -13,7 +13,7 @@ type HighlightListProps = {
 
 const highlightDateFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" });
 
-/** The passages highlighted in the reflowed text, in reading order; each opens the text at its page. */
+/** The passages highlighted in the reflowed text, in reading order; each opens its chapter of the text at its page. */
 export function HighlightList({ bookId, chapters, highlights, onRemove }: HighlightListProps) {
   if (highlights.length === 0) {
     return (
@@ -31,7 +31,7 @@ export function HighlightList({ bookId, chapters, highlights, onRemove }: Highli
         <li key={highlight.id} className="grid grid-cols-1 items-baseline gap-4 py-8 md:grid-cols-12">
           <div className="space-y-1 md:col-span-3">
             <Link
-              href={`/books/${bookId}/read?page=${highlight.pageNumber}`}
+              href={`/books/${bookId}/read?chapter=${highlight.chapterIndex + 1}&page=${highlight.pageNumber}`}
               className="rounded-xs font-mono text-mono-sm text-on-surface-muted transition-colors duration-150 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               {chapters[highlight.chapterIndex]?.title ?? "Trecho"} · p. {highlight.pageNumber}

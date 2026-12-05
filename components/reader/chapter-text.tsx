@@ -55,12 +55,14 @@ export const ChapterText = memo(function ChapterText({
         </h1>
       </header>
 
+      {/* Out of the tab order; the reader focuses a block to keep focus where a removed highlight was. */}
       {blocks.map((block) =>
         block.kind === "heading" ? (
           <h2
             key={block.paragraphIndex}
             data-paragraph-index={block.paragraphIndex}
-            className="scroll-mt-24 pt-4 font-serif text-headline-sm text-balance"
+            tabIndex={-1}
+            className="scroll-mt-24 pt-4 font-serif outline-none text-headline-sm text-balance"
           >
             <HighlightedText block={block} highlights={highlights} />
           </h2>
@@ -68,7 +70,8 @@ export const ChapterText = memo(function ChapterText({
           <p
             key={block.paragraphIndex}
             data-paragraph-index={block.paragraphIndex}
-            className={`scroll-mt-24 text-pretty hyphens-auto ${
+            tabIndex={-1}
+            className={`scroll-mt-24 text-pretty outline-none hyphens-auto ${
               block.paragraphIndex === firstParagraphIndex
                 ? "first-letter:float-left first-letter:pt-1 first-letter:pr-3 first-letter:font-serif first-letter:text-display-lg first-letter:leading-none first-letter:text-primary"
                 : ""

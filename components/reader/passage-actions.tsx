@@ -45,7 +45,9 @@ export function PassageActions({
     onHighlightAdd(highlight, replacedHighlights);
   }
 
-  function removeHighlight(highlightId: string) {
+  function removeHighlight(highlightId: string, mark: HTMLElement) {
+    // The mark and this bar go away, so focus stays in the text at the paragraph that held it.
+    mark.closest<HTMLElement>("[data-paragraph-index]")?.focus({ preventScroll: true });
     closePassage();
     onHighlightRemove(highlightId);
   }
@@ -66,7 +68,7 @@ export function PassageActions({
           type="button"
           // Activating a highlight, also from the keyboard, moves straight to its actions.
           autoFocus
-          onClick={() => removeHighlight(passage.highlightId)}
+          onClick={() => removeHighlight(passage.highlightId, passage.mark)}
           className={PASSAGE_ACTION_CLASS_NAME}
         >
           <Eraser aria-hidden className="size-3.5" strokeWidth={1.5} />

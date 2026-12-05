@@ -10,14 +10,20 @@ export function resolveChapterIndex(
   progress: ReadingProgress | undefined,
   chapterCount: number,
 ): number {
-  const requestedChapterNumber = Number(requestedChapter);
-  if (requestedChapter && Number.isInteger(requestedChapterNumber)) {
-    return Math.min(Math.max(requestedChapterNumber, 1), chapterCount) - 1;
-  }
+  const requestedChapterIndex = parseChapterIndex(requestedChapter, chapterCount);
+  if (requestedChapterIndex !== null) return requestedChapterIndex;
 
   if (progress && progress.chapterIndex < chapterCount) return progress.chapterIndex;
 
   return 0;
+}
+
+/** The chapter asked for in the URL (`?chapter=`, counted from 1), kept within the book; `null` when there is none. */
+export function parseChapterIndex(requestedChapter: string | null, chapterCount: number): number | null {
+  const requestedChapterNumber = Number(requestedChapter);
+  if (!requestedChapter || !Number.isInteger(requestedChapterNumber)) return null;
+
+  return clamp(requestedChapterNumber, 1, chapterCount) - 1;
 }
 
 /**
@@ -71,8 +77,24 @@ export function positionForPage(chapters: Chapter[], pageNumber: number): Readin
  * Where the reflowed text opens a PDF page asked for directly, such as a bookmark: the first
  * paragraph that starts on the page, which is where the reflowed reader marks a page, else
  * the paragraph that continues onto it.
+ *
+ * A page can hold the end of a chapter and the start of the next, so a link that knows its
+ * chapter, such as a highlight, gives it: the page is then looked for only in that chapter,
+ * which otherwise opens at its start.
  */
-export function positionForPageStart(chapters: Chapter[], pageNumber: number): ReadingPosition {
+export function positionForPageStart(
+  chapters: Chapter[],
+  pageNumber: number,
+  chapterIndex: number | null = null,
+): ReadingPosition {
+  if (chapterIndex !== null) {
+    const paragraphIndex = chapters[chapterIndex].paragraphs.findIndex(
+      (paragraph) => paragraph.pageNumber === pageNumber,
+    );
+
+    return { chapterIndex, paragraphIndex: Math.max(paragraphIndex, 0), pageNumber };
+  }
+
   for (const [chapterIndex, chapter] of chapters.entries()) {
     const paragraphIndex = chapter.paragraphs.findIndex(
       (paragraph) => paragraph.pageNumber === pageNumber,

@@ -211,7 +211,7 @@ describe("BookDetails", () => {
     expect(tab.getAttribute("aria-selected")).toBe("true");
     const highlights = within(screen.getByRole("tabpanel", { name: "Destaques (1)" }));
     expect(highlights.getByRole("link", { name: "Carta II · p. 17" }).getAttribute("href")).toBe(
-      "/books/cartas/read?page=17",
+      "/books/cartas/read?chapter=2&page=17",
     );
     expect(highlights.getByText("Destacado em 20 de nov. de 2026")).toBeDefined();
     expect(highlights.getByText(/Ame a sua solidão\s+e suporte a dor/)).toBeDefined();
