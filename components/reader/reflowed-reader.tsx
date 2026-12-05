@@ -10,7 +10,9 @@ import type { Chapter } from "@/lib/text-reflow/types";
 import { ChapterNavigation } from "./chapter-navigation";
 import { ChapterText } from "./chapter-text";
 import { ReaderTopBar } from "./reader-top-bar";
+import { useDocumentTheme } from "./use-document-theme";
 import { useReadingPosition } from "./use-reading-position";
+import { useReadingSettings } from "./use-reading-settings";
 
 type ReflowedReaderProps = {
   book: Book;
@@ -67,6 +69,8 @@ function ChapterReader({
     onPositionChange,
   });
   const pageNumber = currentBlock?.pageNumber ?? chapter.startPageNumber;
+  const { settings } = useReadingSettings();
+  useDocumentTheme(settings.theme);
 
   return (
     <>
@@ -82,6 +86,9 @@ function ChapterReader({
           chapterNumber={chapterIndex + 1}
           chapterCount={chapters.length}
           blocks={blocks}
+          fontSize={settings.fontSize}
+          lineHeight={settings.lineHeight}
+          columnWidth={settings.columnWidth}
         />
       </main>
       <ChapterNavigation

@@ -2,6 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import type { Book } from "@/lib/books/types";
 import { readingPercentage } from "@/lib/reading/reading-location";
+import { ReadingSettingsMenu } from "./reading-settings-menu";
 
 type ReaderTopBarProps = {
   book: Book;
@@ -28,10 +29,13 @@ export function ReaderTopBar({ book, chapterTitle, pageNumber }: ReaderTopBarPro
             </p>
           </div>
         </div>
-        <p className="shrink-0 font-mono text-mono-sm tabular-nums text-on-surface-muted">
-          <span className="sr-only">Lido: </span>
-          {readingPercentage(pageNumber, book.pageCount)}%
-        </p>
+        <div className="flex shrink-0 items-center gap-3">
+          <p className="font-mono text-mono-sm tabular-nums text-on-surface-muted">
+            <span className="sr-only">Lido: </span>
+            {readingPercentage(pageNumber, book.pageCount)}%
+          </p>
+          <ReadingSettingsMenu />
+        </div>
       </div>
     </header>
   );
