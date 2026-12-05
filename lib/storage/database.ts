@@ -26,7 +26,13 @@ export type LibrioDatabase = IDBPDatabase<LibrioDatabaseSchema>;
 let databasePromise: Promise<LibrioDatabase> | null = null;
 
 export function getDatabase(): Promise<LibrioDatabase> {
-  databasePromise ??= openDB<LibrioDatabaseSchema>(
+  databasePromise ??= openLibrioDatabase();
+
+  return databasePromise;
+}
+
+function openLibrioDatabase(): Promise<LibrioDatabase> {
+  const openingPromise: Promise<LibrioDatabase> = openDB<LibrioDatabaseSchema>(
     DATABASE_NAME,
     DATABASE_VERSION,
     {
@@ -41,11 +47,24 @@ export function getDatabase(): Promise<LibrioDatabase> {
       },
       blocking() {
         // Another tab needs a newer schema: release this connection so it can upgrade.
-        databasePromise?.then((database) => database.close());
-        databasePromise = null;
+        openingPromise.then((database) => database.close());
+        forgetConnection(openingPromise);
+      },
+      terminated() {
+        // The browser closed the connection abnormally (e.g. site data cleared, iOS resuming from background).
+        forgetConnection(openingPromise);
       },
     },
-  );
+  ).catch((error: unknown) => {
+    forgetConnection(openingPromise);
+    throw error;
+  });
 
-  return databasePromise;
+  return openingPromise;
+}
+
+function forgetConnection(connectionPromise: Promise<LibrioDatabase>) {
+  if (databasePromise === connectionPromise) {
+    databasePromise = null;
+  }
 }
