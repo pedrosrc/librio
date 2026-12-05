@@ -1,6 +1,7 @@
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
+import { ImportActivityIndicator } from "@/components/import/import-activity-indicator";
 import { buttonClassName } from "@/components/ui/button";
 import { LibrioLogo } from "./librio-logo";
 import { PrimaryNav, PrimaryNavLinks } from "./primary-nav";
@@ -24,13 +25,16 @@ export function SiteHeader() {
           </Suspense>
         </div>
 
-        <Link
-          href="/import"
-          className={buttonClassName({ variant: "secondary", size: "sm" })}
-        >
-          <Plus aria-hidden className="size-4 text-primary" strokeWidth={1.5} />
-          <span className="sr-only sm:not-sr-only">Importar PDF</span>
-        </Link>
+        <div className="flex shrink-0 items-center gap-4">
+          <ImportActivityIndicator />
+          <Link
+            href="/import"
+            className={buttonClassName({ variant: "secondary", size: "sm" })}
+          >
+            <Plus aria-hidden className="size-4 text-primary" strokeWidth={1.5} />
+            <span className="sr-only sm:not-sr-only">Importar PDF</span>
+          </Link>
+        </div>
       </div>
     </header>
   );
