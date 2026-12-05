@@ -86,13 +86,6 @@ export function importReducer(state: ImportState, action: ImportAction): ImportS
   }
 }
 
-/** The next queued file, unless another file is still being processed. */
-export function findNextQueuedItem(state: ImportState): ImportItem | undefined {
-  if (state.items.some((item) => item.status === "processing")) return undefined;
-
-  return state.items.find((item) => item.status === "queued");
-}
-
 function replaceItem(
   state: ImportState,
   id: string,

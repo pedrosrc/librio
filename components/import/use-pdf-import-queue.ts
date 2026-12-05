@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { addBook } from "@/lib/books/book-repository";
 import {
-  findNextQueuedItem,
   type ImportFailure,
   type ImportItem,
   importReducer,
@@ -18,10 +17,23 @@ import {
   requestPersistentStorage,
 } from "@/lib/storage/storage-persistence";
 
-export function usePdfImport() {
+const UNFINISHED_STATUSES = new Set<ImportItem["status"]>([
+  "queued",
+  "processing",
+  "awaiting-confirmation",
+  "saving",
+]);
+
+/**
+ * Runs PDF imports one at a time. The queue is driven from `addFiles` rather than
+ * from an effect, so a file is never processed twice when React re-runs effects.
+ */
+export function usePdfImportQueue() {
   const [state, dispatch] = useReducer(importReducer, initialImportState);
   const [persistenceStatus, setPersistenceStatus] = useState<PersistenceStatus | null>(null);
   const hasRequestedPersistence = useRef(false);
+  const pendingItems = useRef<ImportItem[]>([]);
+  const isProcessingQueue = useRef(false);
 
   const saveImportedBook = useCallback(
     async (item: ImportItem, processedPdf: ProcessedPdf) => {
@@ -72,10 +84,18 @@ export function usePdfImport() {
     [saveImportedBook],
   );
 
-  const nextQueuedItem = findNextQueuedItem(state);
-  useEffect(() => {
-    if (nextQueuedItem) void importItem(nextQueuedItem);
-  }, [nextQueuedItem, importItem]);
+  const processQueue = useCallback(async () => {
+    if (isProcessingQueue.current) return;
+
+    isProcessingQueue.current = true;
+    try {
+      for (let item = pendingItems.current.shift(); item; item = pendingItems.current.shift()) {
+        await importItem(item);
+      }
+    } finally {
+      isProcessingQueue.current = false;
+    }
+  }, [importItem]);
 
   const addFiles = useCallback((files: File[]) => {
     if (files.length === 0) return;
@@ -86,18 +106,19 @@ export function usePdfImport() {
       void requestPersistentStorage().then(setPersistenceStatus);
     }
 
-    dispatch({
-      type: "files-added",
-      items: files.map((file): ImportItem => {
-        const problem = findPdfFileProblem(file);
-        const id = crypto.randomUUID();
+    const items = files.map((file): ImportItem => {
+      const problem = findPdfFileProblem(file);
+      const id = crypto.randomUUID();
 
-        return problem
-          ? { id, file, status: "failed", failure: problem }
-          : { id, file, status: "queued" };
-      }),
+      return problem
+        ? { id, file, status: "failed", failure: problem }
+        : { id, file, status: "queued" };
     });
-  }, []);
+
+    dispatch({ type: "files-added", items });
+    pendingItems.current.push(...items.filter((item) => item.status === "queued"));
+    void processQueue();
+  }, [processQueue]);
 
   const confirmOriginalOnlyImport = useCallback(
     (item: ImportItem) => {
@@ -112,6 +133,9 @@ export function usePdfImport() {
   const dismissItem = useCallback((itemId: string) => {
     dispatch({ type: "dismissed", id: itemId });
   }, []);
+
+  const hasUnfinishedImports = state.items.some((item) => UNFINISHED_STATUSES.has(item.status));
+  useWarnBeforeUnload(hasUnfinishedImports);
 
   return {
     items: state.items,
@@ -128,4 +152,16 @@ function toImportFailure(error: unknown): ImportFailure {
   }
 
   return toPdfProcessingError(error).failure;
+}
+
+/** Reloading or closing the tab would drop the queue, so ask the browser to confirm first. */
+function useWarnBeforeUnload(shouldWarn: boolean) {
+  useEffect(() => {
+    if (!shouldWarn) return;
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [shouldWarn]);
 }

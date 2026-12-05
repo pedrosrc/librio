@@ -1,10 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Activity, StrictMode } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { addBook } from "@/lib/books/book-repository";
 import type { Book } from "@/lib/books/types";
 import { PdfProcessingError } from "@/lib/pdf/pdf-processing-error";
 import { type ProcessedPdf, processPdf } from "@/lib/pdf/process-pdf";
 import { hasStorageRoomFor, requestPersistentStorage } from "@/lib/storage/storage-persistence";
+import { PdfImportProvider } from "./pdf-import-provider";
 import { PdfImporter } from "./pdf-importer";
 
 vi.mock("@/lib/pdf/process-pdf", () => ({ processPdf: vi.fn() }));
@@ -44,6 +46,14 @@ function deferred<Value>() {
   return { promise, resolve, reject };
 }
 
+function renderImporter() {
+  return render(
+    <PdfImportProvider>
+      <PdfImporter />
+    </PdfImportProvider>,
+  );
+}
+
 function selectFiles(...files: File[]) {
   fireEvent.change(screen.getByLabelText("Escolher arquivos PDF"), { target: { files } });
 }
@@ -71,7 +81,7 @@ describe("PdfImporter", () => {
       return firstProcessing.promise;
     });
 
-    render(<PdfImporter />);
+    renderImporter();
     selectFiles(firstFile, secondFile);
 
     expect(
@@ -100,7 +110,7 @@ describe("PdfImporter", () => {
   });
 
   test("accepts files dropped on the drop zone", async () => {
-    render(<PdfImporter />);
+    renderImporter();
 
     fireEvent.drop(screen.getByRole("region", { name: "Solte um volume em PDF aqui" }), {
       dataTransfer: { files: [pdfFile("Solto.pdf")], types: ["Files"] },
@@ -110,7 +120,7 @@ describe("PdfImporter", () => {
   });
 
   test("rejects files that are not PDFs without processing them", () => {
-    render(<PdfImporter />);
+    renderImporter();
 
     selectFiles(new File(["imagem"], "capa.jpg", { type: "image/jpeg" }));
 
@@ -120,7 +130,7 @@ describe("PdfImporter", () => {
 
   test("asks before importing a PDF without selectable text", async () => {
     processPdfMock.mockImplementationOnce(async (file) => processedPdf(file, 0, 40));
-    render(<PdfImporter />);
+    renderImporter();
 
     selectFiles(pdfFile("Manuscrito.pdf"));
     fireEvent.click(await screen.findByRole("button", { name: "Importar PDF original" }));
@@ -137,7 +147,7 @@ describe("PdfImporter", () => {
 
   test("discards a PDF without selectable text when the reader declines", async () => {
     processPdfMock.mockImplementationOnce(async (file) => processedPdf(file, 0));
-    render(<PdfImporter />);
+    renderImporter();
 
     selectFiles(pdfFile("Manuscrito.pdf"));
     fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
@@ -152,7 +162,7 @@ describe("PdfImporter", () => {
     [new Error("inesperado"), "Algo deu errado ao importar este volume."],
   ])("explains processing failures (%s)", async (error, message) => {
     processPdfMock.mockRejectedValueOnce(error);
-    render(<PdfImporter />);
+    renderImporter();
 
     selectFiles(pdfFile("Livro.pdf"));
 
@@ -161,7 +171,7 @@ describe("PdfImporter", () => {
 
   test("does not process a file that does not fit in the browser storage", async () => {
     vi.mocked(hasStorageRoomFor).mockResolvedValueOnce(false);
-    render(<PdfImporter />);
+    renderImporter();
 
     selectFiles(pdfFile("Enorme.pdf"));
 
@@ -175,7 +185,7 @@ describe("PdfImporter", () => {
 
   test("reports a storage quota error while saving", async () => {
     addBookMock.mockRejectedValueOnce(new DOMException("Quota exceeded", "QuotaExceededError"));
-    render(<PdfImporter />);
+    renderImporter();
 
     selectFiles(pdfFile("Livro.pdf"));
 
@@ -187,7 +197,7 @@ describe("PdfImporter", () => {
   });
 
   test("removes a failed file from the list", async () => {
-    render(<PdfImporter />);
+    renderImporter();
 
     selectFiles(new File([""], "vazio.pdf", { type: "application/pdf" }));
     fireEvent.click(screen.getByRole("button", { name: "Remover vazio.pdf da lista" }));
@@ -197,7 +207,7 @@ describe("PdfImporter", () => {
 
   test("requests persistent storage once and explains a refusal", async () => {
     vi.mocked(requestPersistentStorage).mockResolvedValue("denied");
-    render(<PdfImporter />);
+    renderImporter();
 
     selectFiles(pdfFile("Um.pdf"));
     selectFiles(pdfFile("Dois.pdf"));
@@ -205,5 +215,72 @@ describe("PdfImporter", () => {
     expect(await screen.findByText(/não garantiu armazenamento permanente/)).toBeDefined();
     await waitFor(() => expect(addBookMock).toHaveBeenCalledTimes(2));
     expect(requestPersistentStorage).toHaveBeenCalledTimes(1);
+  });
+
+  test("keeps importing queued files while the import screen is away", async () => {
+    const firstProcessing = deferred<ProcessedPdf>();
+    processPdfMock.mockImplementationOnce(() => firstProcessing.promise);
+    const { rerender } = render(
+      <PdfImportProvider>
+        <PdfImporter />
+      </PdfImportProvider>,
+    );
+
+    selectFiles(pdfFile("Cartas.pdf"), pdfFile("Ensaios.pdf"), pdfFile("Poemas.pdf"));
+    await waitFor(() => expect(processPdfMock).toHaveBeenCalledTimes(1));
+    rerender(<PdfImportProvider>{null}</PdfImportProvider>);
+    firstProcessing.resolve(processedPdf(pdfFile("Cartas.pdf"), 9));
+
+    await waitFor(() => expect(addBookMock).toHaveBeenCalledTimes(3));
+    rerender(
+      <PdfImportProvider>
+        <PdfImporter />
+      </PdfImportProvider>,
+    );
+    expect(screen.getByRole("status").textContent).toBe("3 volumes importados");
+  });
+
+  test("finishes the queue once when the import screen is hidden and shown again", async () => {
+    const firstProcessing = deferred<ProcessedPdf>();
+    processPdfMock.mockImplementationOnce(() => firstProcessing.promise);
+    const renderWithActivity = (mode: "visible" | "hidden") => (
+      <StrictMode>
+        <PdfImportProvider>
+          <Activity mode={mode}>
+            <PdfImporter />
+          </Activity>
+        </PdfImportProvider>
+      </StrictMode>
+    );
+    const { rerender } = render(renderWithActivity("visible"));
+
+    selectFiles(pdfFile("Cartas.pdf"), pdfFile("Ensaios.pdf"));
+    await waitFor(() => expect(processPdfMock).toHaveBeenCalledTimes(1));
+    rerender(renderWithActivity("hidden"));
+    rerender(renderWithActivity("visible"));
+    firstProcessing.resolve(processedPdf(pdfFile("Cartas.pdf"), 9));
+
+    expect(await importListItem("Ensaios.pdf").findByText(/^Pronto/)).toBeDefined();
+    expect(processPdfMock).toHaveBeenCalledTimes(2);
+    expect(addBookMock).toHaveBeenCalledTimes(2);
+  });
+
+  test("asks the browser to confirm leaving only while imports are unfinished", async () => {
+    const processing = deferred<ProcessedPdf>();
+    processPdfMock.mockImplementationOnce(() => processing.promise);
+    const dispatchBeforeUnload = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    renderImporter();
+
+    expect(dispatchBeforeUnload()).toBe(false);
+    selectFiles(pdfFile("Cartas.pdf"));
+    await waitFor(() => expect(dispatchBeforeUnload()).toBe(true));
+
+    processing.resolve(processedPdf(pdfFile("Cartas.pdf"), 9));
+    expect(await importListItem("Cartas.pdf").findByText(/^Pronto/)).toBeDefined();
+    expect(dispatchBeforeUnload()).toBe(false);
   });
 });

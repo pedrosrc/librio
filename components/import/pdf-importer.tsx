@@ -3,7 +3,7 @@
 import type { ImportItem } from "@/lib/import/import-state";
 import { ImportDropZone } from "./import-drop-zone";
 import { ImportListItem } from "./import-list-item";
-import { usePdfImport } from "./use-pdf-import";
+import { usePdfImport } from "./pdf-import-provider";
 
 export function PdfImporter() {
   const { items, persistenceStatus, addFiles, confirmOriginalOnlyImport, dismissItem } =

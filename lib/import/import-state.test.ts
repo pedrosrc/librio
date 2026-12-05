@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { ProcessedPdf } from "@/lib/pdf/process-pdf";
 import {
-  findNextQueuedItem,
   type ImportItem,
   type ImportState,
   importReducer,
@@ -82,24 +81,5 @@ describe("importReducer", () => {
 
     state = importReducer(state, { type: "dismissed", id: "a" });
     expect(state.items.map((item) => item.id)).toEqual(["b"]);
-  });
-});
-
-describe("findNextQueuedItem", () => {
-  test("returns the first queued file", () => {
-    expect(findNextQueuedItem(stateWith(queuedItem("a"), queuedItem("b")))?.id).toBe("a");
-  });
-
-  test("waits while another file is processing", () => {
-    const state = importReducer(stateWith(queuedItem("a"), queuedItem("b")), {
-      type: "processing-started",
-      id: "a",
-    });
-
-    expect(findNextQueuedItem(state)).toBeUndefined();
-  });
-
-  test("returns nothing when no file is queued", () => {
-    expect(findNextQueuedItem(initialImportState)).toBeUndefined();
   });
 });
