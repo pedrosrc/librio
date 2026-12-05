@@ -13,7 +13,7 @@ type HighlightListProps = {
 
 const highlightDateFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" });
 
-/** The passages highlighted in the reflowed text, in reading order; each opens its chapter of the text at its page. */
+/** The passages highlighted in the reflowed text, with their notes, in reading order; each opens its chapter of the text at its page. */
 export function HighlightList({ bookId, chapters, highlights, onRemove }: HighlightListProps) {
   if (highlights.length === 0) {
     return (
@@ -41,9 +41,17 @@ export function HighlightList({ bookId, chapters, highlights, onRemove }: Highli
             </p>
           </div>
           <div className="flex items-start gap-4 md:col-span-9">
-            <blockquote className="min-w-0 flex-1 whitespace-pre-line border-l-2 border-primary pl-4 font-serif text-title-md text-on-surface text-pretty">
-              “{highlight.text}”
-            </blockquote>
+            <div className="min-w-0 flex-1 space-y-3">
+              <blockquote className="whitespace-pre-line border-l-2 border-primary pl-4 font-serif text-title-md text-on-surface text-pretty">
+                “{highlight.text}”
+              </blockquote>
+              {highlight.note && (
+                <p className="whitespace-pre-line pl-4.5 text-body-md text-on-surface-muted text-pretty">
+                  <span className="text-label-sm uppercase tracking-widest">Nota</span>{" "}
+                  {highlight.note}
+                </p>
+              )}
+            </div>
             <IconButton label="Remover destaque" onClick={() => onRemove(highlight.id)}>
               <X aria-hidden className="size-4" strokeWidth={1.5} />
             </IconButton>

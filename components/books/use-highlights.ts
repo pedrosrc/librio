@@ -5,7 +5,7 @@ import { compareHighlights } from "@/lib/reading/highlights";
 import {
   listHighlights,
   removeHighlight,
-  saveHighlight,
+  saveHighlight as storeHighlight,
 } from "@/lib/reading/highlight-repository";
 import type { Highlight } from "@/lib/reading/types";
 
@@ -46,15 +46,16 @@ export function useHighlights(bookId: string) {
     [bookId],
   );
 
-  const addHighlight = useCallback(
-    async (highlight: Highlight, replacedHighlights: Highlight[]) => {
+  /** Saves a new highlight, with the ones it replaces, or a changed one, such as its note. */
+  const saveHighlight = useCallback(
+    async (highlight: Highlight, replacedHighlights: Highlight[] = []) => {
       try {
-        await saveHighlight(highlight, replacedHighlights);
+        await storeHighlight(highlight, replacedHighlights);
       } catch {
         return;
       }
 
-      const replacedIds = new Set(replacedHighlights.map(({ id }) => id));
+      const replacedIds = new Set([highlight.id, ...replacedHighlights.map(({ id }) => id)]);
       updateHighlights((current) =>
         [...current.filter(({ id }) => !replacedIds.has(id)), highlight].sort(compareHighlights),
       );
@@ -75,7 +76,7 @@ export function useHighlights(bookId: string) {
     [bookId, updateHighlights],
   );
 
-  return { highlights, addHighlight, removeHighlight: removeBookHighlight };
+  return { highlights, saveHighlight, removeHighlight: removeBookHighlight };
 }
 
 /** Shared so that the empty list keeps its identity between renders. */

@@ -127,6 +127,7 @@ beforeEach(() => {
   };
   HTMLDialogElement.prototype.close = function close() {
     this.removeAttribute("open");
+    this.dispatchEvent(new Event("close"));
   };
 });
 
@@ -475,8 +476,8 @@ describe("Reader", () => {
     const mark = await screen.findByText("Segundo");
 
     fireEvent.keyDown(mark, { key: "Enter" });
-    const removeButton = await screen.findByRole("button", { name: "Remover destaque" });
-    expect(document.activeElement).toBe(removeButton);
+    await screen.findByRole("button", { name: "Remover destaque" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Nota" }));
 
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("toolbar")).toBeNull();
@@ -489,6 +490,86 @@ describe("Reader", () => {
     expect(screen.queryByText("Segundo")).toBeNull();
     // Focus stays in the text, at the paragraph that held the highlight.
     expect(document.activeElement).toBe(screen.getByText("Segundo parágrafo da segunda carta."));
+  });
+
+  test("writes a note on the passage the reader selects, highlighting it", async () => {
+    searchParams = new URLSearchParams("chapter=2");
+    bookLoaded();
+    render(<Reader bookId="cartas" />);
+    await screen.findByRole("heading", { level: 1, name: "Carta II" });
+    await waitForChapterToOpen();
+
+    selectText(screen.getByText("Primeiro parágrafo da segunda carta."), 0, screen.getByText("Primeiro parágrafo da segunda carta."), 8);
+    fireEvent.click(await screen.findByRole("button", { name: "Nota" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Nova nota" }));
+    expect(dialog.getByText("“Primeiro”")).toBeDefined();
+    expect(saveHighlight).not.toHaveBeenCalled();
+
+    fireEvent.change(dialog.getByRole("textbox", { name: "Sua nota" }), { target: { value: " Começo da carta. " } });
+    await act(async () => fireEvent.click(dialog.getByRole("button", { name: "Salvar" })));
+
+    expect(saveHighlight).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "Primeiro", note: "Começo da carta.", start: { paragraphIndex: 0, offset: 0 } }),
+      [],
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const mark = screen.getByText("Primeiro");
+    expect(mark.tagName).toBe("MARK");
+    expect(mark.className).toContain("decoration-dotted");
+    expect(document.activeElement).toBe(mark);
+  });
+
+  test("highlights nothing when the note on a selection is cancelled", async () => {
+    searchParams = new URLSearchParams("chapter=2");
+    bookLoaded();
+    render(<Reader bookId="cartas" />);
+    await screen.findByRole("heading", { level: 1, name: "Carta II" });
+    await waitForChapterToOpen();
+
+    selectText(screen.getByText("Primeiro parágrafo da segunda carta."), 0, screen.getByText("Primeiro parágrafo da segunda carta."), 8);
+    fireEvent.click(await screen.findByRole("button", { name: "Nota" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(saveHighlight).not.toHaveBeenCalled();
+    expect(document.querySelector("mark")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByText("Primeiro parágrafo da segunda carta."));
+  });
+
+  test("edits the note of a highlight and removes it when left blank", async () => {
+    searchParams = new URLSearchParams("chapter=2");
+    vi.mocked(listHighlights).mockResolvedValue([
+      {
+        bookId: "cartas",
+        id: "segundo",
+        chapterIndex: 1,
+        start: { paragraphIndex: 1, offset: 0 },
+        end: { paragraphIndex: 1, offset: 7 },
+        text: "Segundo",
+        pageNumber: 17,
+        createdAt: 0,
+        note: "Uma nota antiga.",
+      },
+    ]);
+    bookLoaded();
+    render(<Reader bookId="cartas" />);
+    await screen.findByRole("heading", { level: 1, name: "Carta II" });
+    await waitForChapterToOpen();
+
+    fireEvent.keyDown(await screen.findByText("Segundo"), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: "Editar nota" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Editar nota" }));
+    const note = dialog.getByRole("textbox", { name: "Sua nota" }) as HTMLTextAreaElement;
+    expect(note.value).toBe("Uma nota antiga.");
+    expect(dialog.getByText("Deixe em branco para apagar a nota.")).toBeDefined();
+
+    fireEvent.change(note, { target: { value: "  " } });
+    await act(async () => fireEvent.keyDown(note, { key: "Enter", ctrlKey: true }));
+
+    expect(saveHighlight).toHaveBeenCalledWith(expect.not.objectContaining({ note: expect.anything() }), []);
+    expect(saveHighlight).toHaveBeenCalledWith(expect.objectContaining({ id: "segundo", text: "Segundo" }), []);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("Segundo").className).not.toContain("decoration-dotted");
   });
 
   test("opens a page asked for within a chapter in that chapter, even where the previous one ends", async () => {

@@ -24,7 +24,7 @@ export function compareHighlights(first: Highlight, second: Highlight): number {
 
 /**
  * Highlights a passage of a chapter. Highlights never overlap: the ones the passage touches
- * are joined into the new highlight, which replaces them.
+ * are joined into the new highlight, which replaces them and keeps their notes, in reading order.
  */
 export function createHighlight({
   bookId,
@@ -48,20 +48,34 @@ export function createHighlight({
     range,
   );
 
-  return {
-    highlight: {
-      bookId,
-      id: crypto.randomUUID(),
-      chapterIndex,
-      start,
-      end,
-      text: passageText(paragraphs, { start, end }),
-      pageNumber: paragraphs[start.paragraphIndex].pageNumber,
-      createdAt: Date.now(),
-    },
-    replacedHighlights,
+  const highlight: Highlight = {
+    bookId,
+    id: crypto.randomUUID(),
+    chapterIndex,
+    start,
+    end,
+    text: passageText(paragraphs, { start, end }),
+    pageNumber: paragraphs[start.paragraphIndex].pageNumber,
+    createdAt: Date.now(),
   };
+  const joinedNotes = [...replacedHighlights]
+    .sort(compareHighlights)
+    .flatMap(({ note }) => (note ? [note] : []))
+    .join(NOTE_SEPARATOR);
+
+  return { highlight: withNote(highlight, joinedNotes), replacedHighlights };
 }
+
+/** The highlight with the note given, or with none when it is blank. */
+export function withNote(highlight: Highlight, note: string): Highlight {
+  const changedHighlight: Highlight = { ...highlight, note: note.trim() };
+  if (!changedHighlight.note) delete changedHighlight.note;
+
+  return changedHighlight;
+}
+
+/** Between the notes of highlights joined into one. */
+const NOTE_SEPARATOR = "\n\n";
 
 /** The text of a passage, one line per paragraph it spans. */
 export function passageText(paragraphs: Paragraph[], { start, end }: TextRange): string {
