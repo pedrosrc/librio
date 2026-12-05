@@ -2,7 +2,7 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { NewBook } from "./types";
+import type { BookContent, NewBook } from "./types";
 
 type BookRepository = typeof import("./book-repository");
 
@@ -20,6 +20,16 @@ function createNewBook(overrides: Partial<NewBook> = {}): NewBook {
   };
 }
 
+const bookContent: BookContent = {
+  chapters: [
+    {
+      title: "Carta I",
+      startPageNumber: 3,
+      paragraphs: [{ text: "Você me pergunta se os seus versos são bons.", pageNumber: 3, fontSize: 12 }],
+    },
+  ],
+};
+
 beforeEach(async () => {
   vi.stubGlobal("indexedDB", new IDBFactory());
   vi.resetModules();
@@ -35,7 +45,7 @@ describe("book repository", () => {
   test("adds a book with a generated id and import date", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-05T10:00:00Z") });
 
-    const book = await bookRepository.addBook(createNewBook(), new Blob(["%PDF"]));
+    const book = await bookRepository.addBook(createNewBook(), new Blob(["%PDF"]), bookContent);
 
     expect(book.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(book.importedAt).toBe(Date.parse("2026-12-05T10:00:00Z"));
@@ -46,6 +56,7 @@ describe("book repository", () => {
     const book = await bookRepository.addBook(
       createNewBook(),
       new Blob(["%PDF-1.7"], { type: "application/pdf" }),
+      bookContent,
     );
 
     const storedFile = await bookRepository.getBookFile(book.id);
@@ -56,9 +67,9 @@ describe("book repository", () => {
 
   test("lists books from the most recently imported", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: 1_000 });
-    await bookRepository.addBook(createNewBook({ title: "Primeiro" }), new Blob());
+    await bookRepository.addBook(createNewBook({ title: "Primeiro" }), new Blob(), bookContent);
     vi.setSystemTime(2_000);
-    await bookRepository.addBook(createNewBook({ title: "Segundo" }), new Blob());
+    await bookRepository.addBook(createNewBook({ title: "Segundo" }), new Blob(), bookContent);
 
     const books = await bookRepository.listBooks();
 
@@ -69,18 +80,26 @@ describe("book repository", () => {
     expect(await bookRepository.listBooks()).toEqual([]);
   });
 
+  test("stores the reflowed content of the book", async () => {
+    const book = await bookRepository.addBook(createNewBook(), new Blob(), bookContent);
+
+    expect(await bookRepository.getBookContent(book.id)).toEqual(bookContent);
+  });
+
   test("returns undefined for unknown books", async () => {
     expect(await bookRepository.getBook("missing")).toBeUndefined();
     expect(await bookRepository.getBookFile("missing")).toBeUndefined();
+    expect(await bookRepository.getBookContent("missing")).toBeUndefined();
   });
 
-  test("deletes the book together with its file", async () => {
-    const book = await bookRepository.addBook(createNewBook(), new Blob(["%PDF"]));
+  test("deletes the book together with its file and content", async () => {
+    const book = await bookRepository.addBook(createNewBook(), new Blob(["%PDF"]), bookContent);
 
     await bookRepository.deleteBook(book.id);
 
     expect(await bookRepository.getBook(book.id)).toBeUndefined();
     expect(await bookRepository.getBookFile(book.id)).toBeUndefined();
+    expect(await bookRepository.getBookContent(book.id)).toBeUndefined();
     expect(await bookRepository.listBooks()).toEqual([]);
   });
 });
