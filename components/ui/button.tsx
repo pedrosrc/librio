@@ -2,23 +2,42 @@ import type { ButtonHTMLAttributes } from "react";
 
 type ButtonVariant = "primary" | "secondary" | "tertiary";
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type ButtonSize = "sm" | "md";
+
+type ButtonStyleOptions = {
   variant?: ButtonVariant;
+  size?: ButtonSize;
 };
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> &
+  ButtonStyleOptions;
 
 const baseClassName =
-  "inline-flex items-center justify-center gap-2 rounded-sm py-2 text-label-lg transition-colors duration-150 ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-40";
+  "inline-flex items-center justify-center gap-2 rounded-sm text-label-lg transition-colors duration-150 ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-40";
 
 const variantClassNames: Record<ButtonVariant, string> = {
-  primary: "px-4 bg-primary text-on-primary hover:opacity-90",
+  primary: "bg-primary text-on-primary hover:opacity-90",
   secondary:
-    "px-4 border border-outline-strong bg-surface text-on-surface hover:bg-surface-subtle",
+    "border border-outline-strong bg-surface text-on-surface hover:bg-surface-subtle",
   tertiary:
-    "px-3 text-on-surface-muted hover:bg-surface-subtle hover:text-on-surface",
+    "text-on-surface-muted hover:bg-surface-subtle hover:text-on-surface",
 };
 
-export function Button({
+const sizeClassNames: Record<ButtonSize, string> = {
+  sm: "px-3 py-1.5",
+  md: "px-4 py-2",
+};
+
+export function buttonClassName({
   variant = "primary",
+  size = "md",
+}: ButtonStyleOptions = {}) {
+  return `${baseClassName} ${variantClassNames[variant]} ${sizeClassNames[size]}`;
+}
+
+export function Button({
+  variant,
+  size,
   type = "button",
   className = "",
   ...buttonProps
@@ -26,7 +45,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`${baseClassName} ${variantClassNames[variant]} ${className}`}
+      className={`${buttonClassName({ variant, size })} ${className}`}
       {...buttonProps}
     />
   );
