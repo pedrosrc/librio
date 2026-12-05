@@ -31,7 +31,7 @@ export function PrimaryNav() {
 
 export function PrimaryNavLinks({ pathname }: { pathname: string | null }) {
   return (
-    <nav aria-label="Principal" className="flex items-center gap-6">
+    <nav aria-label="Principal" className="flex items-center gap-4 sm:gap-6">
       {navigationLinks.map((navigationLink) => {
         const isActive = isActiveLink(navigationLink.href, pathname);
 
