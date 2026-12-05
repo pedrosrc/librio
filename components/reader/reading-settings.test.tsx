@@ -41,6 +41,9 @@ async function renderReader() {
   const { Reader } = await import("./reader");
   render(<Reader bookId="cartas" />);
   await screen.findByRole("heading", { level: 1, name: "Carta I" });
+  // The opening scroll runs with the other mount effects, including the subscription to
+  // the settings store; changing a setting before it would not reach the reader.
+  await vi.waitFor(() => expect(window.scrollTo).toHaveBeenCalled());
 }
 
 function settingsPanel() {

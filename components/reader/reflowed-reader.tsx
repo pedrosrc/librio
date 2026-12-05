@@ -10,6 +10,7 @@ import type { Chapter } from "@/lib/text-reflow/types";
 import { ChapterNavigation } from "./chapter-navigation";
 import { ChapterText } from "./chapter-text";
 import { ReaderTopBar } from "./reader-top-bar";
+import { ReadingSettingsMenu } from "./reading-settings-menu";
 import { useDocumentTheme } from "./use-document-theme";
 import { useReadingPosition } from "./use-reading-position";
 import { useReadingSettings } from "./use-reading-settings";
@@ -76,8 +77,11 @@ function ChapterReader({
     <>
       <ReaderTopBar
         book={book}
-        chapterTitle={chapter.title}
+        mode="reflowed"
+        hasReflowedText
+        location={chapter.title}
         pageNumber={pageNumber}
+        controls={<ReadingSettingsMenu />}
       />
       <main className="flex-1 px-6 py-16 sm:py-24">
         <ChapterText

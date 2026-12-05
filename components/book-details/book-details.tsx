@@ -77,9 +77,9 @@ function BookOverview({ book, content, progress }: BookOverviewProps) {
             )}
           </header>
 
-          {progress && currentChapter && (
+          {progress && (
             <ReadingProgressSummary
-              chapterTitle={currentChapter.title}
+              chapterTitle={currentChapter?.title}
               pageNumber={progress.pageNumber}
               pageCount={book.pageCount}
             />
@@ -113,7 +113,8 @@ function BookOverview({ book, content, progress }: BookOverviewProps) {
 }
 
 type ReadingProgressSummaryProps = {
-  chapterTitle: string;
+  /** Missing for books read only in their original pages. */
+  chapterTitle: string | undefined;
   pageNumber: number;
   pageCount: number;
 };
@@ -125,7 +126,9 @@ function ReadingProgressSummary({ chapterTitle, pageNumber, pageCount }: Reading
     <div className="space-y-2 rounded-sm border border-outline bg-surface p-4">
       <div className="flex items-baseline justify-between gap-4">
         <p className="min-w-0 truncate text-label-lg text-on-surface">
-          Você parou em {chapterTitle} · p. {pageNumber}
+          {chapterTitle
+            ? `Você parou em ${chapterTitle} · p. ${pageNumber}`
+            : `Você parou na p. ${pageNumber}`}
         </p>
         <p className="font-mono text-mono-sm tabular-nums text-primary">{percentage}%</p>
       </div>

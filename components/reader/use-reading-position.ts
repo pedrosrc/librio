@@ -1,14 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { ChapterBlock } from "@/lib/reading/chapter-blocks";
-import { findItemAtThreshold } from "@/lib/reading/reading-location";
 import { saveReadingProgress } from "@/lib/reading/reading-progress-repository";
 import type { ReadingPosition } from "@/lib/reading/types";
-
-/** Distance from the top of the viewport, below the sticky top bar, where the reader is considered to be. */
-const READING_LINE_OFFSET = 96;
-const BOTTOM_TOLERANCE = 2;
+import { useItemAtReadingLine } from "./use-item-at-reading-line";
 
 type UseReadingPositionOptions = {
   bookId: string;
@@ -31,59 +27,17 @@ export function useReadingPosition({
   onPositionChange,
 }: UseReadingPositionOptions) {
   const chapterTextRef = useRef<HTMLElement>(null);
-  const [currentBlockIndex, setCurrentBlockIndex] = useState(() =>
-    findResumeBlockIndex(blocks, resumeParagraphIndex),
-  );
-  const resumeBlockIndex = useRef(currentBlockIndex);
-
-  useEffect(() => {
-    const resumeElement = findBlockElements(chapterTextRef.current)[resumeBlockIndex.current];
-
-    if (resumeBlockIndex.current > 0 && resumeElement) {
-      resumeElement.scrollIntoView({ block: "start" });
-    } else {
-      window.scrollTo({ top: 0 });
-    }
-  }, []);
-
-  useEffect(() => {
-    const chapterText = chapterTextRef.current;
-    const blockElements = findBlockElements(chapterText);
-    let animationFrame = 0;
-
-    const updateCurrentBlock = () => {
-      animationFrame = 0;
-      // Scrolling can still reach this reader right after Next.js hides it to show another
-      // route; hidden blocks all measure 0, which would look like the end of the chapter.
-      if (!chapterText || chapterText.getClientRects().length === 0) return;
-
-      const isAtBottom =
-        window.innerHeight + window.scrollY >=
-        document.documentElement.scrollHeight - BOTTOM_TOLERANCE;
-
-      setCurrentBlockIndex(
-        isAtBottom
-          ? blockElements.length - 1
-          : findItemAtThreshold(
-              blockElements.length,
-              (blockIndex) => blockElements[blockIndex].getBoundingClientRect().top,
-              READING_LINE_OFFSET,
-            ),
-      );
-    };
-    const handleScroll = () => {
-      animationFrame ||= requestAnimationFrame(updateCurrentBlock);
-    };
-
-    window.addEventListener("scroll", handleScroll, { passive: true });
-
-    return () => {
-      window.removeEventListener("scroll", handleScroll);
-      cancelAnimationFrame(animationFrame);
-    };
-  }, [blocks]);
-
+  const resumeBlockIndex = findResumeBlockIndex(blocks, resumeParagraphIndex);
+  const { itemIndex: currentBlockIndex } = useItemAtReadingLine({
+    containerRef: chapterTextRef,
+    itemSelector: "[data-paragraph-index]",
+    itemCount: blocks.length,
+    initialItemIndex: resumeBlockIndex,
+  });
   const currentBlock = blocks[currentBlockIndex];
+  // The saved position may come from a page of the original PDF, which is more precise than
+  // the paragraph it maps to; resuming at it must not overwrite it until the reader moves on.
+  const resumedBlock = useRef(resumeParagraphIndex === null ? null : blocks[resumeBlockIndex]);
 
   useEffect(() => {
     if (!currentBlock) return;
@@ -94,6 +48,9 @@ export function useReadingPosition({
       pageNumber: currentBlock.pageNumber,
     };
     onPositionChange(position);
+    if (currentBlock === resumedBlock.current) return;
+
+    resumedBlock.current = null;
     saveReadingProgress(bookId, position).catch(() => {
       // Losing a progress update must not interrupt reading; the next position change retries.
     });
@@ -108,8 +65,4 @@ function findResumeBlockIndex(blocks: ChapterBlock[], resumeParagraphIndex: numb
   const blockIndex = blocks.findIndex((block) => block.paragraphIndex >= resumeParagraphIndex);
 
   return blockIndex === -1 ? 0 : blockIndex;
-}
-
-function findBlockElements(chapterText: HTMLElement | null) {
-  return [...(chapterText?.querySelectorAll<HTMLElement>("[data-paragraph-index]") ?? [])];
 }

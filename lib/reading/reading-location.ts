@@ -1,4 +1,5 @@
-import type { ReadingProgress } from "./types";
+import type { Chapter } from "@/lib/text-reflow/types";
+import type { ReadingPosition, ReadingProgress } from "./types";
 
 /**
  * The chapter to open: the one in the URL (`?chapter=`, counted from 1), else the
@@ -17,6 +18,50 @@ export function resolveChapterIndex(
   if (progress && progress.chapterIndex < chapterCount) return progress.chapterIndex;
 
   return 0;
+}
+
+/**
+ * The PDF page to open: the one in the URL (`?page=`), else the page where the reader
+ * stopped in either reading mode, else the first.
+ */
+export function resolvePageNumber(
+  requestedPage: string | null,
+  progress: ReadingProgress | undefined,
+  pageCount: number,
+): number {
+  const requestedPageNumber = Number(requestedPage);
+  if (requestedPage && Number.isInteger(requestedPageNumber)) {
+    return clamp(requestedPageNumber, 1, pageCount);
+  }
+
+  return clamp(progress?.pageNumber ?? 1, 1, pageCount);
+}
+
+/**
+ * The reading position of a PDF page: the paragraph that holds the top of the page, so
+ * switching to the reflowed text never skips any of it. Paragraphs only record the page
+ * they start on, so this is the opening of a chapter that starts on the page, else the
+ * last paragraph started on an earlier page, else the first paragraph of the book.
+ */
+export function positionForPage(chapters: Chapter[], pageNumber: number): ReadingPosition {
+  const chapterStartingOnPage = chapters.findIndex(
+    (chapter) => chapter.startPageNumber === pageNumber && chapter.paragraphs.length > 0,
+  );
+  if (chapterStartingOnPage !== -1) {
+    return { chapterIndex: chapterStartingOnPage, paragraphIndex: 0, pageNumber };
+  }
+
+  let position: ReadingPosition = { chapterIndex: 0, paragraphIndex: 0, pageNumber };
+
+  for (const [chapterIndex, chapter] of chapters.entries()) {
+    for (const [paragraphIndex, paragraph] of chapter.paragraphs.entries()) {
+      if (paragraph.pageNumber >= pageNumber) return position;
+
+      position = { chapterIndex, paragraphIndex, pageNumber };
+    }
+  }
+
+  return position;
 }
 
 export function readingPercentage(pageNumber: number, pageCount: number) {
@@ -50,4 +95,8 @@ export function findItemAtThreshold(
   }
 
   return found;
+}
+
+function clamp(value: number, minimum: number, maximum: number) {
+  return Math.min(Math.max(value, minimum), maximum);
 }

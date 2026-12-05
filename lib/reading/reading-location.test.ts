@@ -1,5 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { findItemAtThreshold, readingPercentage, resolveChapterIndex } from "./reading-location";
+import type { Chapter } from "@/lib/text-reflow/types";
+import {
+  findItemAtThreshold,
+  positionForPage,
+  readingPercentage,
+  resolveChapterIndex,
+  resolvePageNumber,
+} from "./reading-location";
 import type { ReadingProgress } from "./types";
 
 const progress: ReadingProgress = {
@@ -56,5 +63,56 @@ describe("findItemAtThreshold", () => {
   test("falls back to the first item before any reached it", () => {
     expect(findItemAtThreshold(tops.length, getTop, -500)).toBe(0);
     expect(findItemAtThreshold(0, getTop, 80)).toBe(0);
+  });
+});
+
+describe("resolvePageNumber", () => {
+  test("opens the page requested in the URL, within the book", () => {
+    expect(resolvePageNumber("12", progress, 148)).toBe(12);
+    expect(resolvePageNumber("999", progress, 148)).toBe(148);
+    expect(resolvePageNumber("0", progress, 148)).toBe(1);
+  });
+
+  test("resumes at the page where the reader stopped, else at the first page", () => {
+    expect(resolvePageNumber(null, progress, 148)).toBe(40);
+    expect(resolvePageNumber("página", progress, 148)).toBe(40);
+    expect(resolvePageNumber(null, undefined, 148)).toBe(1);
+    expect(resolvePageNumber(null, progress, 30)).toBe(30);
+  });
+});
+
+describe("positionForPage", () => {
+  const paragraph = (pageNumber: number) => ({ text: "Texto", pageNumber, fontSize: 11 });
+  const chapters: Chapter[] = [
+    { title: "Carta I", startPageNumber: 3, paragraphs: [paragraph(3), paragraph(4), paragraph(6)] },
+    { title: "Carta II", startPageNumber: 8, paragraphs: [paragraph(8), paragraph(9)] },
+  ];
+
+  test("points to the paragraph that continues onto the page", () => {
+    expect(positionForPage(chapters, 4)).toEqual({ chapterIndex: 0, paragraphIndex: 0, pageNumber: 4 });
+    expect(positionForPage(chapters, 6)).toEqual({ chapterIndex: 0, paragraphIndex: 1, pageNumber: 6 });
+    expect(positionForPage(chapters, 9)).toEqual({ chapterIndex: 1, paragraphIndex: 0, pageNumber: 9 });
+  });
+
+  test("stays on the earlier paragraph when the page has no text of its own", () => {
+    expect(positionForPage(chapters, 5)).toEqual({ chapterIndex: 0, paragraphIndex: 1, pageNumber: 5 });
+    expect(positionForPage(chapters, 7)).toEqual({ chapterIndex: 0, paragraphIndex: 2, pageNumber: 7 });
+  });
+
+  test("points to the opening of a chapter that starts on the page", () => {
+    expect(positionForPage(chapters, 8)).toEqual({ chapterIndex: 1, paragraphIndex: 0, pageNumber: 8 });
+  });
+
+  test("points to the first paragraph for pages before the text", () => {
+    expect(positionForPage(chapters, 1)).toEqual({ chapterIndex: 0, paragraphIndex: 0, pageNumber: 1 });
+    expect(positionForPage(chapters, 3)).toEqual({ chapterIndex: 0, paragraphIndex: 0, pageNumber: 3 });
+  });
+
+  test("points to the last paragraph for pages after the text", () => {
+    expect(positionForPage(chapters, 20)).toEqual({ chapterIndex: 1, paragraphIndex: 1, pageNumber: 20 });
+  });
+
+  test("keeps only the page for a book without text", () => {
+    expect(positionForPage([], 12)).toEqual({ chapterIndex: 0, paragraphIndex: 0, pageNumber: 12 });
   });
 });
