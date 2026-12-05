@@ -4,10 +4,15 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Book } from "@/lib/books/types";
-import { positionForPage, resolvePageNumber } from "@/lib/reading/reading-location";
+import {
+  chapterIndexAtPage,
+  positionForPage,
+  resolvePageNumber,
+} from "@/lib/reading/reading-location";
 import { saveReadingProgress } from "@/lib/reading/reading-progress-repository";
 import type { ReadingProgress } from "@/lib/reading/types";
 import type { Chapter } from "@/lib/text-reflow/types";
+import { ContentsDrawer } from "./contents-drawer";
 import { PageNavigation } from "./page-navigation";
 import { PdfPage } from "./pdf-page";
 import { ReaderMessage } from "./reader-message";
@@ -103,7 +108,20 @@ function PdfPagesReader({
         hasReflowedText={chapters.length > 0}
         location={`Página ${pageNumber}`}
         pageNumber={pageNumber}
-        controls={<ZoomControls zoom={zoom} onZoomChange={setZoom} />}
+        controls={
+          <>
+            {chapters.length > 0 && (
+              <ContentsDrawer
+                chapters={chapters}
+                currentChapterIndex={chapterIndexAtPage(chapters, pageNumber)}
+                onChapterSelect={(chapterIndex) =>
+                  scrollToItem(chapters[chapterIndex].startPageNumber - 1)
+                }
+              />
+            )}
+            <ZoomControls zoom={zoom} onZoomChange={setZoom} />
+          </>
+        }
       />
       <main className="flex-1 overflow-x-auto bg-surface-subtle px-4 py-10 sm:px-6">
         <div ref={pagesRef} className="flex flex-col gap-6">

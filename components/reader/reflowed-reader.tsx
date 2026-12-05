@@ -1,6 +1,6 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { Book } from "@/lib/books/types";
 import { toChapterBlocks } from "@/lib/reading/chapter-blocks";
@@ -9,6 +9,7 @@ import type { ReadingPosition, ReadingProgress } from "@/lib/reading/types";
 import type { Chapter } from "@/lib/text-reflow/types";
 import { ChapterNavigation } from "./chapter-navigation";
 import { ChapterText } from "./chapter-text";
+import { ContentsDrawer } from "./contents-drawer";
 import { ReaderTopBar } from "./reader-top-bar";
 import { ReadingSettingsMenu } from "./reading-settings-menu";
 import { useDocumentTheme } from "./use-document-theme";
@@ -72,6 +73,16 @@ function ChapterReader({
   const pageNumber = currentBlock?.pageNumber ?? chapter.startPageNumber;
   const { settings } = useReadingSettings();
   useDocumentTheme(settings.theme);
+  const router = useRouter();
+
+  function openChapter(targetChapterIndex: number) {
+    if (targetChapterIndex === chapterIndex) {
+      window.scrollTo({ top: 0 });
+      return;
+    }
+
+    router.push(`/books/${book.id}/read?chapter=${targetChapterIndex + 1}`);
+  }
 
   return (
     <>
@@ -81,7 +92,16 @@ function ChapterReader({
         hasReflowedText
         location={chapter.title}
         pageNumber={pageNumber}
-        controls={<ReadingSettingsMenu />}
+        controls={
+          <>
+            <ContentsDrawer
+              chapters={chapters}
+              currentChapterIndex={chapterIndex}
+              onChapterSelect={openChapter}
+            />
+            <ReadingSettingsMenu />
+          </>
+        }
       />
       <main className="flex-1 px-6 py-16 sm:py-24">
         <ChapterText

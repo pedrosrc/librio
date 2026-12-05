@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Chapter } from "@/lib/text-reflow/types";
 import {
+  chapterIndexAtPage,
   findItemAtThreshold,
   positionForPage,
   readingPercentage,
@@ -114,5 +115,25 @@ describe("positionForPage", () => {
 
   test("keeps only the page for a book without text", () => {
     expect(positionForPage([], 12)).toEqual({ chapterIndex: 0, paragraphIndex: 0, pageNumber: 12 });
+  });
+});
+
+describe("chapterIndexAtPage", () => {
+  const chapter = (startPageNumber: number) => ({ title: "Carta", startPageNumber, paragraphs: [] });
+  const chapters = [chapter(3), chapter(8), chapter(8), chapter(15)];
+
+  test("finds the chapter the page belongs to", () => {
+    expect(chapterIndexAtPage(chapters, 3)).toBe(0);
+    expect(chapterIndexAtPage(chapters, 7)).toBe(0);
+    expect(chapterIndexAtPage(chapters, 20)).toBe(3);
+  });
+
+  test("picks the last of the chapters starting on the same page", () => {
+    expect(chapterIndexAtPage(chapters, 8)).toBe(2);
+  });
+
+  test("has no chapter before the first one or in a book without chapters", () => {
+    expect(chapterIndexAtPage(chapters, 1)).toBeNull();
+    expect(chapterIndexAtPage([], 4)).toBeNull();
   });
 });

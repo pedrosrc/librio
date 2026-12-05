@@ -107,6 +107,13 @@ beforeEach(() => {
   vi.mocked(saveReadingProgress).mockImplementation(async (bookId, position) => ({ ...position, bookId, updatedAt: 0 }));
   window.scrollTo = vi.fn();
   Element.prototype.scrollIntoView = vi.fn();
+  // jsdom does not implement modal dialogs.
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function close() {
+    this.removeAttribute("open");
+  };
 });
 
 describe("OriginalReader", () => {
@@ -196,11 +203,26 @@ describe("OriginalReader", () => {
     expect(modes.getByRole("link", { name: "PDF original" }).getAttribute("aria-current")).toBe("page");
   });
 
-  test("offers no reflowed mode for a PDF without text", async () => {
+  test("offers no reflowed mode nor table of contents for a PDF without text", async () => {
     bookLoaded({ chapters: [] });
     await renderReader();
 
     expect(screen.queryByRole("navigation", { name: "Modo de leitura" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sumário" })).toBeNull();
+  });
+
+  test("marks the chapter of the current page and goes to the chapter chosen in the table of contents", async () => {
+    bookLoaded(content, { bookId: "cartas", chapterIndex: 1, paragraphIndex: 0, pageNumber: 4, updatedAt: 0 });
+    const pages = await renderReader();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sumário" }));
+    const contents = within(screen.getByRole("dialog", { name: "Sumário" }));
+    expect(contents.getByRole("button", { name: /^Carta II/ }).getAttribute("aria-current")).toBe("true");
+
+    fireEvent.click(contents.getByRole("button", { name: /^Carta I p/ }));
+
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(pages[0]);
+    expect(screen.queryByRole("dialog", { name: "Sumário" })).toBeNull();
   });
 
   test("closes the PDF when the reader closes", async () => {

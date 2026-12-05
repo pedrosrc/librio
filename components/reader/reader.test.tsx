@@ -11,7 +11,9 @@ import { Reader } from "./reader";
 
 let searchParams = new URLSearchParams();
 
-vi.mock("next/navigation", () => ({ useSearchParams: () => searchParams }));
+const router = { push: vi.fn() };
+
+vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => searchParams }));
 vi.mock("@/lib/books/book-repository", () => ({ getBook: vi.fn(), getBookContent: vi.fn() }));
 vi.mock("@/lib/reading/reading-progress-repository", () => ({
   getReadingProgress: vi.fn(),
@@ -88,6 +90,13 @@ beforeEach(() => {
   // jsdom does not implement scrolling.
   window.scrollTo = vi.fn();
   Element.prototype.scrollIntoView = vi.fn();
+  // jsdom does not implement modal dialogs.
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function close() {
+    this.removeAttribute("open");
+  };
 });
 
 describe("Reader", () => {
@@ -306,6 +315,53 @@ describe("Reader", () => {
       paragraphIndex: 3,
       pageNumber: 95,
     });
+  });
+
+  test("lists the chapters in the table of contents and marks the one being read", async () => {
+    searchParams = new URLSearchParams("chapter=2");
+    bookLoaded();
+    render(<Reader bookId="cartas" />);
+    await screen.findByRole("heading", { level: 1, name: "Carta II" });
+    await waitForChapterToOpen();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sumário" }));
+
+    const contents = within(screen.getByRole("dialog", { name: "Sumário" }));
+    expect(contents.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Carta I p. 3",
+      "Carta II p. 16",
+    ]);
+    expect(contents.getByRole("button", { name: /^Carta II/ }).getAttribute("aria-current")).toBe("true");
+    expect(contents.getByRole("button", { name: /^Carta I p/ }).hasAttribute("aria-current")).toBe(false);
+  });
+
+  test("opens another chapter from the table of contents and closes it", async () => {
+    searchParams = new URLSearchParams("chapter=2");
+    bookLoaded();
+    render(<Reader bookId="cartas" />);
+    await screen.findByRole("heading", { level: 1, name: "Carta II" });
+    await waitForChapterToOpen();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sumário" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Carta I p/ }));
+
+    expect(router.push).toHaveBeenCalledWith("/books/cartas/read?chapter=1");
+    expect(screen.queryByRole("dialog", { name: "Sumário" })).toBeNull();
+  });
+
+  test("goes back to the top of the chapter being read when it is chosen", async () => {
+    searchParams = new URLSearchParams("chapter=2");
+    bookLoaded();
+    render(<Reader bookId="cartas" />);
+    await screen.findByRole("heading", { level: 1, name: "Carta II" });
+    await waitForChapterToOpen();
+    vi.mocked(window.scrollTo).mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sumário" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Carta II/ }));
+
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   test("points to the original pages when the PDF has no text", async () => {
