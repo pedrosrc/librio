@@ -92,11 +92,13 @@ describe("Reader", () => {
     expect(screen.getByRole("link", { name: "Voltar para Cartas a um Jovem Poeta" }).getAttribute("href")).toBe(
       "/books/cartas",
     );
-    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
-    expect(saveReadingProgress).toHaveBeenCalledWith("cartas", {
-      chapterIndex: 0,
-      paragraphIndex: 1,
-      pageNumber: 3,
+    await vi.waitFor(() => {
+      expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
+      expect(saveReadingProgress).toHaveBeenCalledWith("cartas", {
+        chapterIndex: 0,
+        paragraphIndex: 1,
+        pageNumber: 3,
+      });
     });
   });
 
@@ -145,6 +147,29 @@ describe("Reader", () => {
       pageNumber: 94,
     });
     expect(screen.getByText("p. 94 de 148")).toBeDefined();
+  });
+
+  test("keeps a resumed position, such as a page of the original PDF, until the reader moves on", async () => {
+    bookLoaded(content, { bookId: "cartas", chapterIndex: 1, paragraphIndex: 2, pageNumber: 95, updatedAt: 0 });
+    render(<Reader bookId="cartas" />);
+    const paragraphs = await screen.findAllByText(/parágrafo da segunda carta/);
+
+    expect(saveReadingProgress).not.toHaveBeenCalled();
+
+    vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(5000);
+    vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    paragraphs.forEach((element, paragraphIndex) => {
+      element.getBoundingClientRect = () => ({ top: -70 + paragraphIndex * 130 }) as DOMRect;
+    });
+    await act(async () => {
+      fireEvent.scroll(window);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+
+    expect(saveReadingProgress).toHaveBeenLastCalledWith(
+      "cartas",
+      expect.objectContaining({ chapterIndex: 1, paragraphIndex: 1 }),
+    );
   });
 
   test("keeps the paragraph scrolled to the reading line when it lands a fraction below it", async () => {
@@ -212,13 +237,15 @@ describe("Reader", () => {
     rerender(<Reader bookId="cartas" />);
     await screen.findByRole("heading", { level: 1, name: "Carta I" });
 
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
-    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
-    expect(saveReadingProgress).toHaveBeenLastCalledWith("cartas", {
-      chapterIndex: 0,
-      paragraphIndex: 1,
-      pageNumber: 3,
+    await vi.waitFor(() => {
+      expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
+      expect(saveReadingProgress).toHaveBeenLastCalledWith("cartas", {
+        chapterIndex: 0,
+        paragraphIndex: 1,
+        pageNumber: 3,
+      });
     });
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
   });
 
   test("ignores scrolling that reaches the reader while it is hidden", async () => {

@@ -88,15 +88,24 @@ describe("positionForPage", () => {
     { title: "Carta II", startPageNumber: 8, paragraphs: [paragraph(8), paragraph(9)] },
   ];
 
-  test("points to the first paragraph on the page", () => {
-    expect(positionForPage(chapters, 4)).toEqual({ chapterIndex: 0, paragraphIndex: 1, pageNumber: 4 });
-    expect(positionForPage(chapters, 9)).toEqual({ chapterIndex: 1, paragraphIndex: 1, pageNumber: 9 });
+  test("points to the paragraph that continues onto the page", () => {
+    expect(positionForPage(chapters, 4)).toEqual({ chapterIndex: 0, paragraphIndex: 0, pageNumber: 4 });
+    expect(positionForPage(chapters, 6)).toEqual({ chapterIndex: 0, paragraphIndex: 1, pageNumber: 6 });
+    expect(positionForPage(chapters, 9)).toEqual({ chapterIndex: 1, paragraphIndex: 0, pageNumber: 9 });
   });
 
-  test("points to the next paragraph when the page has no text of its own", () => {
-    expect(positionForPage(chapters, 5)).toEqual({ chapterIndex: 0, paragraphIndex: 2, pageNumber: 5 });
-    expect(positionForPage(chapters, 7)).toEqual({ chapterIndex: 1, paragraphIndex: 0, pageNumber: 7 });
+  test("stays on the earlier paragraph when the page has no text of its own", () => {
+    expect(positionForPage(chapters, 5)).toEqual({ chapterIndex: 0, paragraphIndex: 1, pageNumber: 5 });
+    expect(positionForPage(chapters, 7)).toEqual({ chapterIndex: 0, paragraphIndex: 2, pageNumber: 7 });
+  });
+
+  test("points to the opening of a chapter that starts on the page", () => {
+    expect(positionForPage(chapters, 8)).toEqual({ chapterIndex: 1, paragraphIndex: 0, pageNumber: 8 });
+  });
+
+  test("points to the first paragraph for pages before the text", () => {
     expect(positionForPage(chapters, 1)).toEqual({ chapterIndex: 0, paragraphIndex: 0, pageNumber: 1 });
+    expect(positionForPage(chapters, 3)).toEqual({ chapterIndex: 0, paragraphIndex: 0, pageNumber: 3 });
   });
 
   test("points to the last paragraph for pages after the text", () => {

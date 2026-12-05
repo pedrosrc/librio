@@ -27,13 +27,17 @@ export function useReadingPosition({
   onPositionChange,
 }: UseReadingPositionOptions) {
   const chapterTextRef = useRef<HTMLElement>(null);
+  const resumeBlockIndex = findResumeBlockIndex(blocks, resumeParagraphIndex);
   const { itemIndex: currentBlockIndex } = useItemAtReadingLine({
     containerRef: chapterTextRef,
     itemSelector: "[data-paragraph-index]",
     itemCount: blocks.length,
-    initialItemIndex: findResumeBlockIndex(blocks, resumeParagraphIndex),
+    initialItemIndex: resumeBlockIndex,
   });
   const currentBlock = blocks[currentBlockIndex];
+  // The saved position may come from a page of the original PDF, which is more precise than
+  // the paragraph it maps to; resuming at it must not overwrite it until the reader moves on.
+  const resumedBlock = useRef(resumeParagraphIndex === null ? null : blocks[resumeBlockIndex]);
 
   useEffect(() => {
     if (!currentBlock) return;
@@ -44,6 +48,9 @@ export function useReadingPosition({
       pageNumber: currentBlock.pageNumber,
     };
     onPositionChange(position);
+    if (currentBlock === resumedBlock.current) return;
+
+    resumedBlock.current = null;
     saveReadingProgress(bookId, position).catch(() => {
       // Losing a progress update must not interrupt reading; the next position change retries.
     });

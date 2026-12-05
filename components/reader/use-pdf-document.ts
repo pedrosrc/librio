@@ -28,8 +28,11 @@ export function usePdfDocument(bookId: string): PdfDocumentState {
 
       const { openPdfDocument } = await import("@/lib/pdf/open-pdf-document");
       const openedDocument = await openPdfDocument(file);
+      if (!isCurrent) {
+        void openedDocument.close();
+        return;
+      }
       closeDocument = openedDocument.close;
-      if (!isCurrent) return;
 
       const firstPage = await openedDocument.pdfDocument.getPage(1);
       const { width, height } = firstPage.getViewport({ scale: 1 });

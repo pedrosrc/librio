@@ -38,22 +38,30 @@ export function resolvePageNumber(
 }
 
 /**
- * The reading position of a PDF page: the first paragraph that starts on it or after it,
- * so switching to the reflowed text continues from the same place.
+ * The reading position of a PDF page: the paragraph that holds the top of the page, so
+ * switching to the reflowed text never skips any of it. Paragraphs only record the page
+ * they start on, so this is the opening of a chapter that starts on the page, else the
+ * last paragraph started on an earlier page, else the first paragraph of the book.
  */
 export function positionForPage(chapters: Chapter[], pageNumber: number): ReadingPosition {
-  for (const [chapterIndex, chapter] of chapters.entries()) {
-    const paragraphIndex = chapter.paragraphs.findIndex(
-      (paragraph) => paragraph.pageNumber >= pageNumber,
-    );
-
-    if (paragraphIndex !== -1) return { chapterIndex, paragraphIndex, pageNumber };
+  const chapterStartingOnPage = chapters.findIndex(
+    (chapter) => chapter.startPageNumber === pageNumber && chapter.paragraphs.length > 0,
+  );
+  if (chapterStartingOnPage !== -1) {
+    return { chapterIndex: chapterStartingOnPage, paragraphIndex: 0, pageNumber };
   }
 
-  const lastChapterIndex = Math.max(chapters.length - 1, 0);
-  const lastParagraphIndex = Math.max((chapters[lastChapterIndex]?.paragraphs.length ?? 1) - 1, 0);
+  let position: ReadingPosition = { chapterIndex: 0, paragraphIndex: 0, pageNumber };
 
-  return { chapterIndex: lastChapterIndex, paragraphIndex: lastParagraphIndex, pageNumber };
+  for (const [chapterIndex, chapter] of chapters.entries()) {
+    for (const [paragraphIndex, paragraph] of chapter.paragraphs.entries()) {
+      if (paragraph.pageNumber >= pageNumber) return position;
+
+      position = { chapterIndex, paragraphIndex, pageNumber };
+    }
+  }
+
+  return position;
 }
 
 export function readingPercentage(pageNumber: number, pageCount: number) {

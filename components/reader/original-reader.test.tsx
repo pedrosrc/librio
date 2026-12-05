@@ -119,7 +119,7 @@ describe("OriginalReader", () => {
     const pages = await renderReader();
 
     expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(pages[1]);
-    expect(saveReadingProgress).toHaveBeenCalledWith("cartas", { chapterIndex: 0, paragraphIndex: 1, pageNumber: 2 });
+    expect(saveReadingProgress).toHaveBeenCalledWith("cartas", { chapterIndex: 0, paragraphIndex: 0, pageNumber: 2 });
   });
 
   test("draws pages near the viewport and releases them when they move away", async () => {
@@ -157,7 +157,7 @@ describe("OriginalReader", () => {
     expect(screen.getByText("p. 2 de 5")).toBeDefined();
     expect(saveReadingProgress).toHaveBeenLastCalledWith("cartas", {
       chapterIndex: 0,
-      paragraphIndex: 1,
+      paragraphIndex: 0,
       pageNumber: 2,
     });
   });
@@ -202,6 +202,28 @@ describe("OriginalReader", () => {
     await screen.findAllByRole("img", { name: /^Página/ });
 
     unmount();
+
+    expect(closeDocument).toHaveBeenCalled();
+  });
+
+  test("closes the PDF that finishes opening after the reader closed", async () => {
+    bookLoaded();
+    let finishOpening: () => void = () => {};
+    vi.mocked(openPdfDocument).mockImplementation(async () => {
+      await new Promise<void>((resolve) => {
+        finishOpening = resolve;
+      });
+      return {
+        pdfDocument: pdfDocument as unknown as Awaited<ReturnType<typeof openPdfDocument>>["pdfDocument"],
+        close: closeDocument,
+      };
+    });
+    const { unmount } = render(<OriginalReader bookId="cartas" />);
+    await vi.waitFor(() => expect(openPdfDocument).toHaveBeenCalled());
+
+    unmount();
+    expect(closeDocument).not.toHaveBeenCalled();
+    await act(async () => finishOpening());
 
     expect(closeDocument).toHaveBeenCalled();
   });
