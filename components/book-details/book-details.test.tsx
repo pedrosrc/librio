@@ -1,0 +1,152 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { deleteBook, getBook, getBookContent } from "@/lib/books/book-repository";
+import type { Book, BookContent } from "@/lib/books/types";
+import { formatFileSize } from "./book-colophon";
+import { BookDetails } from "./book-details";
+
+const replaceRoute = vi.fn();
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: replaceRoute }) }));
+vi.mock("@/lib/books/book-repository", () => ({
+  getBook: vi.fn(),
+  getBookContent: vi.fn(),
+  deleteBook: vi.fn(),
+}));
+
+const book: Book = {
+  id: "cartas",
+  title: "Cartas a um Jovem Poeta",
+  author: "Rainer Maria Rilke",
+  pageCount: 148,
+  fileName: "cartas.pdf",
+  fileSize: 2.5 * 1024 * 1024,
+  coverImage: null,
+  importedAt: Date.parse("2026-11-18T12:00:00Z"),
+};
+
+const content: BookContent = {
+  chapters: [
+    { title: "Carta I", startPageNumber: 3, paragraphs: [] },
+    { title: "Carta II", startPageNumber: 16, paragraphs: [] },
+  ],
+};
+
+function bookLoaded(loadedBook: Book | undefined, loadedContent?: BookContent) {
+  vi.mocked(getBook).mockResolvedValue(loadedBook);
+  vi.mocked(getBookContent).mockResolvedValue(loadedContent);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  // jsdom does not implement modal dialogs.
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function close() {
+    this.removeAttribute("open");
+  };
+});
+
+describe("BookDetails", () => {
+  test("presents the book with its colophon, actions and table of contents", async () => {
+    bookLoaded(book, content);
+    render(<BookDetails bookId="cartas" />);
+
+    expect(screen.getByRole("status").textContent).toBe("Abrindo o livro…");
+    expect(await screen.findByRole("heading", { level: 1, name: book.title })).toBeDefined();
+    expect(screen.getByText("Volume · 2 capítulos")).toBeDefined();
+    expect(screen.getByText("148 páginas")).toBeDefined();
+    expect(screen.getByText("PDF · Refluível")).toBeDefined();
+    expect(screen.getByText("18 de nov. de 2026")).toBeDefined();
+    expect(screen.getByText("2,5 MB")).toBeDefined();
+    expect(screen.getByRole("link", { name: "Começar a ler" }).getAttribute("href")).toBe(
+      "/books/cartas/read",
+    );
+    expect(screen.getByRole("link", { name: "Abrir PDF original" }).getAttribute("href")).toBe(
+      "/books/cartas/original",
+    );
+
+    const tableOfContents = within(screen.getByRole("list"));
+    expect(tableOfContents.getAllByRole("listitem").map((entry) => entry.textContent)).toEqual([
+      "Carta Ip. 3",
+      "Carta IIp. 16",
+    ]);
+  });
+
+  test("offers only the original pages for a PDF without selectable text", async () => {
+    bookLoaded({ ...book, author: null }, { chapters: [] });
+    render(<BookDetails bookId="cartas" />);
+
+    expect(await screen.findByText("PDF original")).toBeDefined();
+    expect(screen.queryByRole("link", { name: "Começar a ler" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Abrir PDF original" })).toBeDefined();
+    expect(screen.getByText(/não tem texto selecionável/)).toBeDefined();
+  });
+
+  test("explains when the book is not in this browser", async () => {
+    bookLoaded(undefined);
+    render(<BookDetails bookId="desconhecido" />);
+
+    expect(await screen.findByRole("heading", { name: "Livro não encontrado" })).toBeDefined();
+    expect(screen.getByRole("link", { name: "Biblioteca" }).getAttribute("href")).toBe("/");
+  });
+
+  test("explains when the library cannot be opened", async () => {
+    vi.mocked(getBook).mockRejectedValue(new Error("IndexedDB indisponível"));
+    vi.mocked(getBookContent).mockResolvedValue(undefined);
+    render(<BookDetails bookId="cartas" />);
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Não foi possível abrir este livro/);
+  });
+
+  test("deletes the book after confirmation and returns to the library", async () => {
+    bookLoaded(book, content);
+    vi.mocked(deleteBook).mockResolvedValue();
+    render(<BookDetails bookId="cartas" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Excluir" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Excluir este livro?" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Excluir livro" }));
+
+    await vi.waitFor(() => expect(replaceRoute).toHaveBeenCalledWith("/"));
+    expect(deleteBook).toHaveBeenCalledWith("cartas");
+  });
+
+  test("keeps the book when the reader cancels the deletion", async () => {
+    bookLoaded(book, content);
+    render(<BookDetails bookId="cartas" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Excluir" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(deleteBook).not.toHaveBeenCalled();
+  });
+
+  test("reports a failed deletion inside the dialog", async () => {
+    bookLoaded(book, content);
+    vi.mocked(deleteBook).mockRejectedValue(new Error("falhou"));
+    render(<BookDetails bookId="cartas" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Excluir" }));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir livro" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Não foi possível excluir o livro. Tente de novo.",
+    );
+    expect(replaceRoute).not.toHaveBeenCalled();
+  });
+});
+
+describe("formatFileSize", () => {
+  test.each([
+    [512, "0,5 KB"],
+    [0, "0,1 KB"],
+    [300 * 1024, "300 KB"],
+    [1024 * 1024, "1 MB"],
+    [42.25 * 1024 * 1024, "42,3 MB"],
+  ])("formats %i bytes as %s", (bytes, formatted) => {
+    expect(formatFileSize(bytes)).toBe(formatted);
+  });
+});
