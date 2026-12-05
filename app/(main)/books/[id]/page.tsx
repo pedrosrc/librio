@@ -4,7 +4,8 @@ import { BookDetails } from "@/components/book-details/book-details";
 import { BookDetailsLoading } from "@/components/book-details/book-details-loading";
 
 export const metadata: Metadata = {
-  title: "Livro · Librio",
+  title: "Livro",
+  robots: { index: false, follow: false },
 };
 
 export default function BookPage({ params }: PageProps<"/books/[id]">) {

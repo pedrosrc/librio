@@ -3,7 +3,10 @@ import { PdfImporter } from "@/components/import/pdf-importer";
 import { PageIntro } from "@/components/layout/page-intro";
 
 export const metadata: Metadata = {
-  title: "Importar PDF · Librio",
+  title: "Importar PDF",
+  description:
+    "Importe livros em PDF e leia-os numa coluna refluível e confortável, processados localmente no seu navegador.",
+  alternates: { canonical: "/import" },
 };
 
 export default function ImportPage() {

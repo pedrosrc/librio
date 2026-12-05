@@ -4,7 +4,8 @@ import { Reader } from "@/components/reader/reader";
 import { ReaderMessage } from "@/components/reader/reader-message";
 
 export const metadata: Metadata = {
-  title: "Leitura · Librio",
+  title: "Leitura",
+  robots: { index: false, follow: false },
 };
 
 export default function ReadPage({ params }: PageProps<"/books/[id]/read">) {
