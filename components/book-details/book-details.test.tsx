@@ -2,8 +2,10 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { deleteBook, getBook, getBookContent } from "@/lib/books/book-repository";
 import { listBookmarks, removeBookmark } from "@/lib/reading/bookmark-repository";
+import { listHighlights, removeHighlight } from "@/lib/reading/highlight-repository";
 import { getReadingProgress } from "@/lib/reading/reading-progress-repository";
 import type { Book, BookContent } from "@/lib/books/types";
+import type { Highlight } from "@/lib/reading/types";
 import { formatFileSize } from "./book-colophon";
 import { BookDetails } from "./book-details";
 
@@ -21,6 +23,10 @@ vi.mock("@/lib/reading/reading-progress-repository", () => ({
 vi.mock("@/lib/reading/bookmark-repository", () => ({
   listBookmarks: vi.fn(),
   removeBookmark: vi.fn(),
+}));
+vi.mock("@/lib/reading/highlight-repository", () => ({
+  listHighlights: vi.fn(),
+  removeHighlight: vi.fn(),
 }));
 
 const book: Book = {
@@ -41,6 +47,17 @@ const content: BookContent = {
   ],
 };
 
+const highlight: Highlight = {
+  bookId: "cartas",
+  id: "solidao",
+  chapterIndex: 1,
+  start: { paragraphIndex: 0, offset: 0 },
+  end: { paragraphIndex: 1, offset: 12 },
+  text: "Ame a sua solidão\ne suporte a dor",
+  pageNumber: 17,
+  createdAt: Date.parse("2026-11-20T12:00:00Z"),
+};
+
 function bookLoaded(loadedBook: Book | undefined, loadedContent?: BookContent) {
   vi.mocked(getBook).mockResolvedValue(loadedBook);
   vi.mocked(getBookContent).mockResolvedValue(loadedContent);
@@ -50,6 +67,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(listBookmarks).mockResolvedValue([]);
   vi.mocked(removeBookmark).mockResolvedValue();
+  vi.mocked(listHighlights).mockResolvedValue([]);
+  vi.mocked(removeHighlight).mockResolvedValue();
   // jsdom does not implement modal dialogs.
   HTMLDialogElement.prototype.showModal = function showModal() {
     this.setAttribute("open", "");
@@ -58,6 +77,13 @@ beforeEach(() => {
     this.removeAttribute("open");
   };
 });
+
+/** Selects a tab of the reader's annotations once the book is shown, and returns its panel. */
+async function openAnnotations(tabName: RegExp) {
+  const tab = await screen.findByRole("tab", { name: tabName });
+  fireEvent.click(tab);
+  return within(screen.getByRole("tabpanel"));
+}
 
 describe("BookDetails", () => {
   test("presents the book with its colophon, actions and table of contents", async () => {
@@ -142,8 +168,8 @@ describe("BookDetails", () => {
     ]);
     render(<BookDetails bookId="cartas" />);
 
-    const bookmarks = within(await screen.findByRole("region", { name: "Marcadores" }));
-    await bookmarks.findByRole("link", { name: "Carta II p. 94" });
+    await screen.findByRole("tab", { name: "Marcadores (2)" });
+    const bookmarks = await openAnnotations(/^Marcadores/);
     expect(
       bookmarks.getAllByRole("link").map((entry) => [entry.textContent, entry.getAttribute("href")]),
     ).toEqual([
@@ -162,7 +188,7 @@ describe("BookDetails", () => {
     vi.mocked(listBookmarks).mockResolvedValue([{ bookId: "cartas", pageNumber: 7, createdAt: 0 }]);
     render(<BookDetails bookId="cartas" />);
 
-    const bookmarks = within(await screen.findByRole("region", { name: "Marcadores" }));
+    const bookmarks = await openAnnotations(/^Marcadores/);
     expect(
       (await bookmarks.findByRole("link", { name: "Página 7 p. 7" })).getAttribute("href"),
     ).toBe("/books/cartas/original?page=7");
@@ -172,8 +198,59 @@ describe("BookDetails", () => {
     bookLoaded(book, content);
     render(<BookDetails bookId="cartas" />);
 
-    const bookmarks = within(await screen.findByRole("region", { name: "Marcadores" }));
+    const bookmarks = await openAnnotations(/^Marcadores/);
     expect(bookmarks.getByText(/Nenhuma página marcada ainda/)).toBeDefined();
+  });
+
+  test("lists the highlighted passages, opening them in the reflowed text, and removes them", async () => {
+    bookLoaded(book, content);
+    vi.mocked(listHighlights).mockResolvedValue([highlight]);
+    render(<BookDetails bookId="cartas" />);
+
+    const tab = await screen.findByRole("tab", { name: "Destaques (1)" });
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+    const highlights = within(screen.getByRole("tabpanel", { name: "Destaques (1)" }));
+    expect(highlights.getByRole("link", { name: "Carta II · p. 17" }).getAttribute("href")).toBe(
+      "/books/cartas/read?page=17",
+    );
+    expect(highlights.getByText("Destacado em 20 de nov. de 2026")).toBeDefined();
+    expect(highlights.getByText(/Ame a sua solidão\s+e suporte a dor/)).toBeDefined();
+
+    fireEvent.click(highlights.getByRole("button", { name: "Remover destaque" }));
+
+    await screen.findByRole("tab", { name: "Destaques (0)" });
+    expect(removeHighlight).toHaveBeenCalledWith("cartas", "solidao");
+    expect(screen.getByText(/Nenhum trecho destacado ainda/)).toBeDefined();
+  });
+
+  test("shows the bookmarks first for a PDF without text, which has no passages to highlight", async () => {
+    bookLoaded(book, { chapters: [] });
+    render(<BookDetails bookId="cartas" />);
+
+    expect((await screen.findByRole("tab", { name: /^Marcadores/ })).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    const highlights = await openAnnotations(/^Destaques/);
+    expect(highlights.getByText(/não tem trechos para destacar/)).toBeDefined();
+  });
+
+  test("moves between the annotation tabs with the arrow keys", async () => {
+    bookLoaded(book, content);
+    render(<BookDetails bookId="cartas" />);
+
+    const highlightsTab = await screen.findByRole("tab", { name: /^Destaques/ });
+    const bookmarksTab = screen.getByRole("tab", { name: /^Marcadores/ });
+    expect(bookmarksTab.tabIndex).toBe(-1);
+
+    fireEvent.keyDown(highlightsTab, { key: "ArrowRight" });
+
+    expect(document.activeElement).toBe(bookmarksTab);
+    expect(bookmarksTab.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe(bookmarksTab.id);
+
+    fireEvent.keyDown(bookmarksTab, { key: "ArrowRight" });
+
+    expect(document.activeElement).toBe(highlightsTab);
   });
 
   test("explains when the book is not in this browser", async () => {

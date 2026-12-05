@@ -1,16 +1,11 @@
-import { getDatabase } from "@/lib/storage/database";
+import { getDatabase, keysOfBook } from "@/lib/storage/database";
 import type { Bookmark } from "./types";
-
-/** The keys of every bookmark of a book, which are `[bookId, pageNumber]`. */
-export function bookmarksOfBook(bookId: string): IDBKeyRange {
-  return IDBKeyRange.bound([bookId, -Infinity], [bookId, Infinity]);
-}
 
 /** The bookmarks of a book, in page order. */
 export async function listBookmarks(bookId: string): Promise<Bookmark[]> {
   const database = await getDatabase();
 
-  return database.getAll("bookmarks", bookmarksOfBook(bookId));
+  return database.getAll("bookmarks", keysOfBook(bookId));
 }
 
 export async function addBookmark(bookId: string, pageNumber: number): Promise<Bookmark> {

@@ -111,6 +111,8 @@
 @theme {
   --color-highlight-amber: #f3e4b8;
   --color-highlight-sage: #dee7c1;
+  /* Highlights keep their light colors in every theme, so their text stays dark. */
+  --color-on-highlight: #25241f;
 
   --text-display-lg: 44px;
   --text-display-lg--line-height: 50px;
