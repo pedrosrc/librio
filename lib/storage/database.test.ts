@@ -42,7 +42,12 @@ describe("getDatabase", () => {
 
   test("reconnects after the browser terminates the connection", async () => {
     const terminatedConnection = await databaseModule.getDatabase();
-    forceCloseDatabase(unwrap(terminatedConnection));
+    // fake-indexeddb types this parameter as the class instead of an instance; its README and runtime take the instance.
+    forceCloseDatabase(
+      unwrap(terminatedConnection) as unknown as Parameters<
+        typeof forceCloseDatabase
+      >[0],
+    );
 
     const newConnection = await databaseModule.getDatabase();
 
