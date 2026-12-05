@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Activity } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { getBook, getBookContent } from "@/lib/books/book-repository";
@@ -204,6 +204,7 @@ describe("Reader", () => {
     bookLoaded();
     render(<Reader bookId="cartas" />);
     await screen.findAllByText(/parágrafo da segunda carta/);
+    await waitFor(() => expect(saveReadingProgress).toHaveBeenCalled());
     vi.mocked(saveReadingProgress).mockClear();
     vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([] as unknown as DOMRectList);
 
