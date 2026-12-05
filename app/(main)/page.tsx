@@ -1,10 +1,14 @@
+import { LibraryBooks } from "@/components/library/library-books";
 import { PageIntro } from "@/components/layout/page-intro";
 
 export default function LibraryPage() {
   return (
-    <PageIntro
-      title="Biblioteca"
-      description="Processado localmente no seu navegador. Seus livros nunca saem do seu dispositivo."
-    />
+    <div className="space-y-12">
+      <PageIntro
+        title="Biblioteca"
+        description="Processado localmente no seu navegador. Seus livros nunca saem do seu dispositivo."
+      />
+      <LibraryBooks />
+    </div>
   );
 }
