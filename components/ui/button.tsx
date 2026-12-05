@@ -17,6 +17,10 @@ const variantClassNames: Record<ButtonVariant, string> = {
     "px-3 text-on-surface-muted hover:bg-surface-subtle hover:text-on-surface",
 };
 
+export function buttonClassName(variant: ButtonVariant = "primary") {
+  return `${baseClassName} ${variantClassNames[variant]}`;
+}
+
 export function Button({
   variant = "primary",
   type = "button",
@@ -26,7 +30,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`${baseClassName} ${variantClassNames[variant]} ${className}`}
+      className={`${buttonClassName(variant)} ${className}`}
       {...buttonProps}
     />
   );
