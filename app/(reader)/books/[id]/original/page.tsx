@@ -4,7 +4,8 @@ import { OriginalReader } from "@/components/reader/original-reader";
 import { ReaderMessage } from "@/components/reader/reader-message";
 
 export const metadata: Metadata = {
-  title: "PDF original · Librio",
+  title: "PDF original",
+  robots: { index: false, follow: false },
 };
 
 export default function OriginalPdfPage({ params }: PageProps<"/books/[id]/original">) {
