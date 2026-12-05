@@ -1,0 +1,216 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { getBook, getBookContent, getBookFile } from "@/lib/books/book-repository";
+import type { Book, BookContent } from "@/lib/books/types";
+import { openPdfDocument } from "@/lib/pdf/open-pdf-document";
+import { getReadingProgress, saveReadingProgress } from "@/lib/reading/reading-progress-repository";
+import type { ReadingProgress } from "@/lib/reading/types";
+import { OriginalReader } from "./original-reader";
+
+let searchParams = new URLSearchParams();
+
+vi.mock("next/navigation", () => ({ useSearchParams: () => searchParams }));
+vi.mock("@/lib/books/book-repository", () => ({
+  getBook: vi.fn(),
+  getBookContent: vi.fn(),
+  getBookFile: vi.fn(),
+}));
+vi.mock("@/lib/reading/reading-progress-repository", () => ({
+  getReadingProgress: vi.fn(),
+  saveReadingProgress: vi.fn(),
+}));
+vi.mock("@/lib/pdf/open-pdf-document", () => ({ openPdfDocument: vi.fn() }));
+
+const PAGE_COUNT = 5;
+
+const book: Book = {
+  id: "cartas",
+  title: "Cartas a um Jovem Poeta",
+  author: null,
+  pageCount: PAGE_COUNT,
+  fileName: "cartas.pdf",
+  fileSize: 1024,
+  coverImage: null,
+  importedAt: 0,
+};
+
+const paragraph = (pageNumber: number) => ({ text: `Texto da página ${pageNumber}`, pageNumber, fontSize: 11 });
+
+const content: BookContent = {
+  chapters: [
+    { title: "Carta I", startPageNumber: 1, paragraphs: [paragraph(1), paragraph(2)] },
+    { title: "Carta II", startPageNumber: 3, paragraphs: [paragraph(3), paragraph(4), paragraph(5)] },
+  ],
+};
+
+const renderPage = vi.fn();
+const cancelRender = vi.fn();
+const closeDocument = vi.fn(async () => {});
+
+const pdfDocument = {
+  numPages: PAGE_COUNT,
+  getPage: vi.fn(async () => ({
+    getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
+    render: (parameters: unknown) => {
+      renderPage(parameters);
+      return { promise: Promise.resolve(), cancel: cancelRender };
+    },
+  })),
+};
+
+/** Lets tests decide which pages are near the viewport. */
+class FakeIntersectionObserver {
+  static instances = new Map<Element, FakeIntersectionObserver>();
+
+  constructor(private readonly callback: IntersectionObserverCallback) {}
+
+  observe(element: Element) {
+    FakeIntersectionObserver.instances.set(element, this);
+  }
+
+  disconnect() {}
+
+  static setNearViewport(element: Element, isIntersecting: boolean) {
+    const observer = FakeIntersectionObserver.instances.get(element);
+    observer?.callback([{ isIntersecting } as IntersectionObserverEntry], observer as unknown as IntersectionObserver);
+  }
+}
+
+function bookLoaded(loadedContent: BookContent = content, progress?: ReadingProgress) {
+  vi.mocked(getBook).mockResolvedValue(book);
+  vi.mocked(getBookContent).mockResolvedValue(loadedContent);
+  vi.mocked(getBookFile).mockResolvedValue(new Blob(["%PDF"]));
+  vi.mocked(getReadingProgress).mockResolvedValue(progress);
+}
+
+async function renderReader() {
+  render(<OriginalReader bookId="cartas" />);
+  return screen.findAllByRole("img", { name: /^Página \d de 5$/ });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  searchParams = new URLSearchParams();
+  FakeIntersectionObserver.instances.clear();
+  vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+  vi.mocked(openPdfDocument).mockResolvedValue({
+    pdfDocument: pdfDocument as unknown as Awaited<ReturnType<typeof openPdfDocument>>["pdfDocument"],
+    close: closeDocument,
+  });
+  vi.mocked(saveReadingProgress).mockImplementation(async (bookId, position) => ({ ...position, bookId, updatedAt: 0 }));
+  window.scrollTo = vi.fn();
+  Element.prototype.scrollIntoView = vi.fn();
+});
+
+describe("OriginalReader", () => {
+  test("opens at the page where the reader stopped without overwriting the saved position", async () => {
+    bookLoaded(content, { bookId: "cartas", chapterIndex: 1, paragraphIndex: 2, pageNumber: 3, updatedAt: 0 });
+    const pages = await renderReader();
+
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(pages[2]);
+    expect(screen.getByText("p. 3 de 5")).toBeDefined();
+    expect(screen.getByText("Página 3")).toBeDefined();
+    expect(saveReadingProgress).not.toHaveBeenCalled();
+  });
+
+  test("opens the page requested in the URL", async () => {
+    searchParams = new URLSearchParams("page=2");
+    bookLoaded();
+    const pages = await renderReader();
+
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(pages[1]);
+    expect(saveReadingProgress).toHaveBeenCalledWith("cartas", { chapterIndex: 0, paragraphIndex: 1, pageNumber: 2 });
+  });
+
+  test("draws pages near the viewport and releases them when they move away", async () => {
+    bookLoaded();
+    const pages = await renderReader();
+    const canvas = pages[0].querySelector("canvas") as HTMLCanvasElement;
+    // jsdom does no layout; give the page the width it would have on screen.
+    Object.defineProperty(pages[0], "clientWidth", { value: 600 });
+
+    await act(async () => FakeIntersectionObserver.setNearViewport(pages[0], true));
+    await vi.waitFor(() => expect(renderPage).toHaveBeenCalledTimes(1));
+    expect((renderPage.mock.calls[0][0] as { canvas: HTMLCanvasElement }).canvas).toBe(canvas);
+    expect(canvas.height).toBe(Math.round(800 * window.devicePixelRatio));
+
+    await act(async () => FakeIntersectionObserver.setNearViewport(pages[0], false));
+
+    expect(cancelRender).toHaveBeenCalled();
+    expect(canvas.width).toBe(0);
+  });
+
+  test("saves the page being read as a position in the reflowed text", async () => {
+    bookLoaded();
+    const pages = await renderReader();
+    vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(5000);
+    vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    pages.forEach((page, pageIndex) => {
+      page.getBoundingClientRect = () => ({ top: -1700 + pageIndex * 900 }) as DOMRect;
+    });
+
+    await act(async () => {
+      fireEvent.scroll(window);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+
+    expect(screen.getByText("p. 2 de 5")).toBeDefined();
+    expect(saveReadingProgress).toHaveBeenLastCalledWith("cartas", {
+      chapterIndex: 0,
+      paragraphIndex: 1,
+      pageNumber: 2,
+    });
+  });
+
+  test("moves between pages and zooms in and out", async () => {
+    bookLoaded();
+    const pages = await renderReader();
+    const navigation = within(screen.getByRole("navigation", { name: "Páginas" }));
+
+    expect(navigation.getByRole("button", { name: "Página anterior" })).toHaveProperty("disabled", true);
+    fireEvent.click(navigation.getByRole("button", { name: "Próxima página" }));
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(pages[1]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Aumentar zoom" }));
+    expect(screen.getByRole("status").textContent).toBe("125%");
+
+    fireEvent.click(screen.getByRole("button", { name: "Diminuir zoom" }));
+    fireEvent.click(screen.getByRole("button", { name: "Diminuir zoom" }));
+    expect(screen.getByRole("status").textContent).toBe("75%");
+    expect(screen.getByRole("button", { name: "Diminuir zoom" })).toHaveProperty("disabled", true);
+  });
+
+  test("links to the reflowed text only when the book has it", async () => {
+    bookLoaded();
+    await renderReader();
+
+    const modes = within(screen.getByRole("navigation", { name: "Modo de leitura" }));
+    expect(modes.getByRole("link", { name: "Refluído" }).getAttribute("href")).toBe("/books/cartas/read");
+    expect(modes.getByRole("link", { name: "PDF original" }).getAttribute("aria-current")).toBe("page");
+  });
+
+  test("offers no reflowed mode for a PDF without text", async () => {
+    bookLoaded({ chapters: [] });
+    await renderReader();
+
+    expect(screen.queryByRole("navigation", { name: "Modo de leitura" })).toBeNull();
+  });
+
+  test("closes the PDF when the reader closes", async () => {
+    bookLoaded();
+    const { unmount } = render(<OriginalReader bookId="cartas" />);
+    await screen.findAllByRole("img", { name: /^Página/ });
+
+    unmount();
+
+    expect(closeDocument).toHaveBeenCalled();
+  });
+
+  test("explains when the original PDF cannot be opened", async () => {
+    bookLoaded();
+    vi.mocked(getBookFile).mockResolvedValue(undefined);
+    render(<OriginalReader bookId="cartas" />);
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Não foi possível abrir o PDF original/);
+  });
+});

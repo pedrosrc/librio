@@ -1,8 +1,9 @@
-import { getDocument, PDFWorker } from "pdfjs-dist";
+import { getDocument } from "pdfjs-dist";
 import type { BookContent, NewBook } from "@/lib/books/types";
 import { resolveBookMetadata } from "./book-metadata";
 import { type ExtractionProgress, extractBookContent } from "./extract-book-content";
 import { toPdfProcessingError } from "./pdf-processing-error";
+import { getPdfWorker } from "./pdf-worker";
 import { renderCover } from "./render-cover";
 
 export type ProcessedPdf = {
@@ -53,24 +54,4 @@ export async function processPdf(
   } finally {
     await loadingTask?.destroy();
   }
-}
-
-let pdfWorker: PDFWorker | null = null;
-
-/**
- * One long-lived PDF.js worker shared by every import. Passing it explicitly to
- * getDocument means destroying a finished document never tears down the worker
- * that concurrent imports are still using.
- */
-function getPdfWorker(): PDFWorker {
-  if (!pdfWorker || pdfWorker.destroyed) {
-    pdfWorker = PDFWorker.create({
-      port: new Worker(
-        new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url),
-        { type: "module" },
-      ),
-    });
-  }
-
-  return pdfWorker;
 }

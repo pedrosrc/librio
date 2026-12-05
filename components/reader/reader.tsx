@@ -28,7 +28,9 @@ export function Reader({ bookId }: { bookId: string }) {
     case "ready":
       if (bookState.content.chapters.length === 0) {
         return (
-          <ReaderMessage action={<BackLink href={`/books/${bookId}`}>Voltar ao livro</BackLink>}>
+          <ReaderMessage
+            action={<BackLink href={`/books/${bookId}/original`}>Abrir PDF original</BackLink>}
+          >
             Este PDF não tem texto selecionável, então só pode ser lido nas páginas originais.
           </ReaderMessage>
         );

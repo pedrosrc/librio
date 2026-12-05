@@ -147,6 +147,28 @@ describe("Reader", () => {
     expect(screen.getByText("p. 94 de 148")).toBeDefined();
   });
 
+  test("keeps the paragraph scrolled to the reading line when it lands a fraction below it", async () => {
+    searchParams = new URLSearchParams("chapter=2");
+    bookLoaded();
+    render(<Reader bookId="cartas" />);
+    const paragraphs = await screen.findAllByText(/parágrafo da segunda carta/);
+    vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(5000);
+    vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    paragraphs.forEach((element, paragraphIndex) => {
+      element.getBoundingClientRect = () => ({ top: -163.6 + paragraphIndex * 130 }) as DOMRect;
+    });
+
+    await act(async () => {
+      fireEvent.scroll(window);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+
+    expect(saveReadingProgress).toHaveBeenLastCalledWith(
+      "cartas",
+      expect.objectContaining({ paragraphIndex: 2 }),
+    );
+  });
+
   test("reopens at the progress saved while the preserved reader was hidden", async () => {
     bookLoaded();
     const renderReader = (mode: "visible" | "hidden") => (
@@ -240,7 +262,9 @@ describe("Reader", () => {
     render(<Reader bookId="cartas" />);
 
     expect(await screen.findByText(/só pode ser lido nas páginas originais/)).toBeDefined();
-    expect(screen.getByRole("link", { name: "Voltar ao livro" }).getAttribute("href")).toBe("/books/cartas");
+    expect(screen.getByRole("link", { name: "Abrir PDF original" }).getAttribute("href")).toBe(
+      "/books/cartas/original",
+    );
   });
 
   test("explains when the book is not in this browser", async () => {

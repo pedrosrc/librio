@@ -112,6 +112,21 @@ describe("BookDetails", () => {
     expect(screen.getByText(/não tem texto selecionável/)).toBeDefined();
   });
 
+  test("shows the page where the reader stopped in a PDF without text", async () => {
+    bookLoaded(book, { chapters: [] });
+    vi.mocked(getReadingProgress).mockResolvedValueOnce({
+      bookId: "cartas",
+      chapterIndex: 0,
+      paragraphIndex: 0,
+      pageNumber: 37,
+      updatedAt: 0,
+    });
+    render(<BookDetails bookId="cartas" />);
+
+    expect(await screen.findByText("Você parou na p. 37")).toBeDefined();
+    expect(screen.getByText("25%")).toBeDefined();
+  });
+
   test("explains when the book is not in this browser", async () => {
     bookLoaded(undefined);
     render(<BookDetails bookId="desconhecido" />);
