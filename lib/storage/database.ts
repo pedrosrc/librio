@@ -1,8 +1,9 @@
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
 import type { Book, BookContent } from "@/lib/books/types";
+import type { ReadingProgress } from "@/lib/reading/types";
 
 const DATABASE_NAME = "librio";
-const DATABASE_VERSION = 2;
+const DATABASE_VERSION = 3;
 
 type BookFileRecord = {
   bookId: string;
@@ -26,6 +27,10 @@ export interface LibrioDatabaseSchema extends DBSchema {
   bookContents: {
     key: string;
     value: BookContentRecord;
+  };
+  readingProgress: {
+    key: string;
+    value: ReadingProgress;
   };
 }
 
@@ -54,6 +59,9 @@ function openLibrioDatabase(): Promise<LibrioDatabase> {
         }
         if (oldVersion < 2) {
           database.createObjectStore("bookContents", { keyPath: "bookId" });
+        }
+        if (oldVersion < 3) {
+          database.createObjectStore("readingProgress", { keyPath: "bookId" });
         }
       },
       blocking() {

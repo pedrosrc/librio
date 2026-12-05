@@ -1,9 +1,8 @@
+import { isHeading } from "./headings";
 import { predominantFontSize } from "./predominant-font-size";
 import type { Chapter, ChapterStart, Paragraph } from "./types";
 
 const FRONT_MATTER_TITLE = "Início";
-const HEADING_FONT_SIZE_RATIO = 1.25;
-const HEADING_MAX_LENGTH = 120;
 const HEADING_TITLE_SEPARATOR = " — ";
 
 type BuildChaptersOptions = {
@@ -59,11 +58,8 @@ function splitByOutline(
 
 function splitByHeadings(paragraphs: Paragraph[]): Chapter[] {
   const bodyFontSize = predominantFontSize(paragraphs);
-  const isHeading = (paragraph: Paragraph) =>
-    paragraph.fontSize >= bodyFontSize * HEADING_FONT_SIZE_RATIO &&
-    paragraph.text.length <= HEADING_MAX_LENGTH;
 
-  if (!paragraphs.some(isHeading)) return [];
+  if (!paragraphs.some((paragraph) => isHeading(paragraph, bodyFontSize))) return [];
 
   const chapters: Chapter[] = [createFrontMatter(paragraphs[0].pageNumber)];
   let previousWasHeading = false;
@@ -71,7 +67,7 @@ function splitByHeadings(paragraphs: Paragraph[]): Chapter[] {
   for (const paragraph of paragraphs) {
     const currentChapter = chapters[chapters.length - 1];
 
-    if (!isHeading(paragraph)) {
+    if (!isHeading(paragraph, bodyFontSize)) {
       currentChapter.paragraphs.push(paragraph);
       previousWasHeading = false;
       continue;

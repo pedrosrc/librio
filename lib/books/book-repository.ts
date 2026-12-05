@@ -2,6 +2,8 @@ import { getDatabase } from "@/lib/storage/database";
 import type { Book, BookContent, NewBook } from "./types";
 
 const BOOK_STORES = ["books", "bookFiles", "bookContents"] as const;
+/** Everything kept about a book, including what reading it produced. */
+const BOOK_DATA_STORES = [...BOOK_STORES, "readingProgress"] as const;
 
 export async function addBook(
   newBook: NewBook,
@@ -58,9 +60,9 @@ export async function getBookContent(
 
 export async function deleteBook(bookId: string): Promise<void> {
   const database = await getDatabase();
-  const transaction = database.transaction(BOOK_STORES, "readwrite");
+  const transaction = database.transaction(BOOK_DATA_STORES, "readwrite");
   await Promise.all([
-    ...BOOK_STORES.map((storeName) =>
+    ...BOOK_DATA_STORES.map((storeName) =>
       transaction.objectStore(storeName).delete(bookId),
     ),
     transaction.done,

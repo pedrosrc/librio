@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { deleteBook, getBook, getBookContent } from "@/lib/books/book-repository";
+import { getReadingProgress } from "@/lib/reading/reading-progress-repository";
 import type { Book, BookContent } from "@/lib/books/types";
 import { formatFileSize } from "./book-colophon";
 import { BookDetails } from "./book-details";
@@ -12,6 +13,9 @@ vi.mock("@/lib/books/book-repository", () => ({
   getBook: vi.fn(),
   getBookContent: vi.fn(),
   deleteBook: vi.fn(),
+}));
+vi.mock("@/lib/reading/reading-progress-repository", () => ({
+  getReadingProgress: vi.fn(async () => undefined),
 }));
 
 const book: Book = {
@@ -68,10 +72,32 @@ describe("BookDetails", () => {
     );
 
     const tableOfContents = within(screen.getByRole("list"));
-    expect(tableOfContents.getAllByRole("listitem").map((entry) => entry.textContent)).toEqual([
-      "Carta Ip. 3",
-      "Carta IIp. 16",
+    expect(
+      tableOfContents
+        .getAllByRole("link")
+        .map((entry) => [entry.textContent, entry.getAttribute("href")]),
+    ).toEqual([
+      ["Carta Ip. 3", "/books/cartas/read?chapter=1"],
+      ["Carta IIp. 16", "/books/cartas/read?chapter=2"],
     ]);
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  test("invites the reader to continue where they stopped", async () => {
+    bookLoaded(book, content);
+    vi.mocked(getReadingProgress).mockResolvedValueOnce({
+      bookId: "cartas",
+      chapterIndex: 1,
+      paragraphIndex: 4,
+      pageNumber: 94,
+      updatedAt: 0,
+    });
+    render(<BookDetails bookId="cartas" />);
+
+    expect(await screen.findByRole("link", { name: "Continuar lendo" })).toBeDefined();
+    expect(screen.getByText("Você parou em Carta II · p. 94")).toBeDefined();
+    expect(screen.getByText("64%")).toBeDefined();
+    expect(screen.getByRole("progressbar", { name: "Progresso de leitura" }).getAttribute("aria-valuenow")).toBe("64");
   });
 
   test("offers only the original pages for a PDF without selectable text", async () => {
