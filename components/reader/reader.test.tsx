@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { getBook, getBookContent } from "@/lib/books/book-repository";
 import type { Book, BookContent } from "@/lib/books/types";
 import { addBookmark, listBookmarks, removeBookmark } from "@/lib/reading/bookmark-repository";
+import { listHighlights, removeHighlight, saveHighlight } from "@/lib/reading/highlight-repository";
 import {
   getReadingProgress,
   saveReadingProgress,
@@ -20,6 +21,11 @@ vi.mock("@/lib/reading/bookmark-repository", () => ({
   listBookmarks: vi.fn(),
   addBookmark: vi.fn(),
   removeBookmark: vi.fn(),
+}));
+vi.mock("@/lib/reading/highlight-repository", () => ({
+  listHighlights: vi.fn(),
+  saveHighlight: vi.fn(),
+  removeHighlight: vi.fn(),
 }));
 vi.mock("@/lib/reading/reading-progress-repository", () => ({
   getReadingProgress: vi.fn(),
@@ -84,6 +90,17 @@ async function waitForChapterToOpen(scrollsBefore = 0) {
   await vi.waitFor(() => expect(openingScrollCount()).toBeGreaterThan(scrollsBefore));
 }
 
+/** Selects text across the given elements, as dragging over it would. */
+function selectText(startElement: HTMLElement, startOffset: number, endElement: HTMLElement, endOffset: number) {
+  const range = document.createRange();
+  range.setStart(startElement.firstChild as Node, startOffset);
+  range.setEnd(endElement.firstChild as Node, endOffset);
+  const selection = document.getSelection() as Selection;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  document.dispatchEvent(new Event("selectionchange"));
+}
+
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
@@ -96,6 +113,11 @@ beforeEach(() => {
   vi.mocked(listBookmarks).mockResolvedValue([]);
   vi.mocked(addBookmark).mockImplementation(async (bookId, pageNumber) => ({ bookId, pageNumber, createdAt: 0 }));
   vi.mocked(removeBookmark).mockResolvedValue();
+  vi.mocked(listHighlights).mockResolvedValue([]);
+  vi.mocked(saveHighlight).mockResolvedValue();
+  vi.mocked(removeHighlight).mockResolvedValue();
+  // jsdom does not implement layout.
+  Range.prototype.getBoundingClientRect = () => new DOMRect(100, 300, 200, 40);
   // jsdom does not implement scrolling.
   window.scrollTo = vi.fn();
   Element.prototype.scrollIntoView = vi.fn();
@@ -402,6 +424,89 @@ describe("Reader", () => {
     fireEvent.click(await bookmarks.findByRole("button", { name: "Carta II p. 94" }));
 
     expect(router.push).toHaveBeenCalledWith("/books/cartas/read?page=94");
+  });
+
+  test("highlights the passage the reader selects", async () => {
+    searchParams = new URLSearchParams("chapter=2");
+    bookLoaded();
+    render(<Reader bookId="cartas" />);
+    await screen.findByRole("heading", { level: 1, name: "Carta II" });
+    await waitForChapterToOpen();
+
+    selectText(screen.getByText("Primeiro parágrafo da segunda carta."), 9, screen.getByText("Segundo parágrafo da segunda carta."), 7);
+    const highlightButton = await screen.findByRole("button", { name: "Destacar" });
+    await act(async () => fireEvent.click(highlightButton));
+
+    expect(saveHighlight).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bookId: "cartas",
+        chapterIndex: 1,
+        start: { paragraphIndex: 0, offset: 9 },
+        end: { paragraphIndex: 1, offset: 7 },
+        text: "parágrafo da segunda carta.\nSegundo",
+        pageNumber: 16,
+      }),
+      [],
+    );
+    expect(screen.queryByRole("toolbar")).toBeNull();
+    expect(
+      Array.from(document.querySelectorAll("mark"), (mark) => mark.textContent),
+    ).toEqual(["parágrafo da segunda carta.", "Segundo"]);
+  });
+
+  test("removes a highlight the reader activates", async () => {
+    searchParams = new URLSearchParams("chapter=2");
+    vi.mocked(listHighlights).mockResolvedValue([
+      {
+        bookId: "cartas",
+        id: "segundo",
+        chapterIndex: 1,
+        start: { paragraphIndex: 1, offset: 0 },
+        end: { paragraphIndex: 1, offset: 7 },
+        text: "Segundo",
+        pageNumber: 17,
+        createdAt: 0,
+      },
+    ]);
+    bookLoaded();
+    render(<Reader bookId="cartas" />);
+    await screen.findByRole("heading", { level: 1, name: "Carta II" });
+    await waitForChapterToOpen();
+    const mark = await screen.findByText("Segundo");
+
+    fireEvent.keyDown(mark, { key: "Enter" });
+    const removeButton = await screen.findByRole("button", { name: "Remover destaque" });
+    expect(document.activeElement).toBe(removeButton);
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("toolbar")).toBeNull();
+    expect(document.activeElement).toBe(mark);
+
+    fireEvent.click(mark);
+    await act(async () => fireEvent.click(await screen.findByRole("button", { name: "Remover destaque" })));
+
+    expect(removeHighlight).toHaveBeenCalledWith("cartas", "segundo");
+    expect(screen.queryByText("Segundo")).toBeNull();
+    // Focus stays in the text, at the paragraph that held the highlight.
+    expect(document.activeElement).toBe(screen.getByText("Segundo parágrafo da segunda carta."));
+  });
+
+  test("opens a page asked for within a chapter in that chapter, even where the previous one ends", async () => {
+    const sharingPage: BookContent = {
+      chapters: [
+        { ...content.chapters[0], paragraphs: [...content.chapters[0].paragraphs, paragraph("Fim da primeira carta.", 16)] },
+        content.chapters[1],
+      ],
+    };
+    searchParams = new URLSearchParams("chapter=2&page=16");
+    bookLoaded(sharingPage);
+    render(<Reader bookId="cartas" />);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Carta II" })).toBeDefined();
+    await vi.waitFor(() =>
+      expect(saveReadingProgress).toHaveBeenCalledWith("cartas", { chapterIndex: 1, paragraphIndex: 0, pageNumber: 16 }),
+    );
+    expect(router.replace).toHaveBeenCalledWith("/books/cartas/read?chapter=2", { scroll: false });
   });
 
   test("opens a page asked for in the URL, saves it and keeps only its chapter in the URL", async () => {

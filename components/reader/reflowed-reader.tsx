@@ -3,20 +3,23 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useBookmarks } from "@/components/books/use-bookmarks";
+import { useHighlights } from "@/components/books/use-highlights";
 import type { Book } from "@/lib/books/types";
 import { toChapterBlocks } from "@/lib/reading/chapter-blocks";
 import {
+  parseChapterIndex,
   parsePageNumber,
   positionForPageStart,
   resolveChapterIndex,
 } from "@/lib/reading/reading-location";
 import { saveReadingProgress } from "@/lib/reading/reading-progress-repository";
-import type { Bookmark, ReadingPosition, ReadingProgress } from "@/lib/reading/types";
+import type { Bookmark, Highlight, ReadingPosition, ReadingProgress } from "@/lib/reading/types";
 import type { Chapter } from "@/lib/text-reflow/types";
 import { BookmarkButton } from "./bookmark-button";
 import { ChapterNavigation } from "./chapter-navigation";
 import { ChapterText } from "./chapter-text";
 import { ContentsDrawer } from "./contents-drawer";
+import { PassageActions } from "./passage-actions";
 import { ReaderTopBar } from "./reader-top-bar";
 import { ReadingSettingsMenu } from "./reading-settings-menu";
 import { useDocumentTheme } from "./use-document-theme";
@@ -33,9 +36,12 @@ export function ReflowedReader({ book, chapters, initialProgress }: ReflowedRead
   const searchParams = useSearchParams();
   const router = useRouter();
   const { bookmarks, toggleBookmark } = useBookmarks(book.id);
-  // A page asked for in the URL (`?page=`), such as a bookmark.
+  const { highlights, addHighlight, removeHighlight } = useHighlights(book.id);
+  // A page asked for in the URL (`?page=`), such as a bookmark, maybe within a chapter (`?chapter=`), such as a highlight.
   const requestedPage = parsePageNumber(searchParams.get("page"), book.pageCount);
-  const requestedPosition = requestedPage === null ? null : positionForPageStart(chapters, requestedPage);
+  const requestedPageChapterIndex = parseChapterIndex(searchParams.get("chapter"), chapters.length);
+  const requestedPosition =
+    requestedPage === null ? null : positionForPageStart(chapters, requestedPage, requestedPageChapterIndex);
   const chapterIndex =
     requestedPosition?.chapterIndex ??
     resolveChapterIndex(searchParams.get("chapter"), initialProgress, chapters.length);
@@ -58,14 +64,14 @@ export function ReflowedReader({ book, chapters, initialProgress }: ReflowedRead
   useEffect(() => {
     if (requestedPage === null) return;
 
-    const position = positionForPageStart(chapters, requestedPage);
+    const position = positionForPageStart(chapters, requestedPage, requestedPageChapterIndex);
     saveReadingProgress(book.id, position).catch(() => {
       // The reader is already at the page; the next position change saves it again.
     });
     // With the chapter instead of the page in the URL, showing this reader again resumes
     // from wherever the reader went next rather than from the page opened.
     router.replace(`/books/${book.id}/read?chapter=${position.chapterIndex + 1}`, { scroll: false });
-  }, [book.id, chapters, requestedPage, router]);
+  }, [book.id, chapters, requestedPage, requestedPageChapterIndex, router]);
 
   const resumeParagraphIndex =
     latestPosition?.chapterIndex === chapterIndex ? latestPosition.paragraphIndex : null;
@@ -80,6 +86,9 @@ export function ReflowedReader({ book, chapters, initialProgress }: ReflowedRead
       onPositionChange={setLatestPosition}
       bookmarks={bookmarks}
       onBookmarkToggle={toggleBookmark}
+      highlights={highlights}
+      onHighlightAdd={addHighlight}
+      onHighlightRemove={removeHighlight}
     />
   );
 }
@@ -92,6 +101,10 @@ type ChapterReaderProps = {
   onPositionChange: (position: ReadingPosition) => void;
   bookmarks: Bookmark[];
   onBookmarkToggle: (pageNumber: number) => void;
+  /** Highlights of the whole book. */
+  highlights: Highlight[];
+  onHighlightAdd: (highlight: Highlight, replacedHighlights: Highlight[]) => void;
+  onHighlightRemove: (highlightId: string) => void;
 };
 
 function ChapterReader({
@@ -102,9 +115,16 @@ function ChapterReader({
   onPositionChange,
   bookmarks,
   onBookmarkToggle,
+  highlights,
+  onHighlightAdd,
+  onHighlightRemove,
 }: ChapterReaderProps) {
   const chapter = chapters[chapterIndex];
   const blocks = useMemo(() => toChapterBlocks(chapter), [chapter]);
+  const chapterHighlights = useMemo(
+    () => highlights.filter((highlight) => highlight.chapterIndex === chapterIndex),
+    [highlights, chapterIndex],
+  );
   const { chapterTextRef, currentBlock } = useReadingPosition({
     bookId: book.id,
     chapterIndex,
@@ -164,8 +184,18 @@ function ChapterReader({
           fontSize={settings.fontSize}
           lineHeight={settings.lineHeight}
           columnWidth={settings.columnWidth}
+          highlights={chapterHighlights}
         />
       </main>
+      <PassageActions
+        chapterTextRef={chapterTextRef}
+        bookId={book.id}
+        chapter={chapter}
+        chapterIndex={chapterIndex}
+        chapterHighlights={chapterHighlights}
+        onHighlightAdd={onHighlightAdd}
+        onHighlightRemove={onHighlightRemove}
+      />
       <ChapterNavigation
         bookId={book.id}
         chapters={chapters}

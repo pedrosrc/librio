@@ -170,4 +170,19 @@ describe("positionForPageStart", () => {
   test("falls back to the paragraph that continues onto a page with none of its own", () => {
     expect(positionForPageStart(chapters, 5)).toEqual({ chapterIndex: 0, paragraphIndex: 2, pageNumber: 5 });
   });
+
+  test("looks for the page only in the chapter given, as a page can end one chapter and start the next", () => {
+    const sharingPage: Chapter[] = [
+      { title: "Carta I", startPageNumber: 3, paragraphs: [paragraph(3), paragraph(8)] },
+      { title: "Carta II", startPageNumber: 8, paragraphs: [paragraph(8), paragraph(9)] },
+    ];
+
+    expect(positionForPageStart(sharingPage, 8)).toEqual({ chapterIndex: 0, paragraphIndex: 1, pageNumber: 8 });
+    expect(positionForPageStart(sharingPage, 8, 1)).toEqual({ chapterIndex: 1, paragraphIndex: 0, pageNumber: 8 });
+    expect(positionForPageStart(sharingPage, 9, 1)).toEqual({ chapterIndex: 1, paragraphIndex: 1, pageNumber: 9 });
+  });
+
+  test("opens the chapter given at its start when the page is not in it", () => {
+    expect(positionForPageStart(chapters, 9, 0)).toEqual({ chapterIndex: 0, paragraphIndex: 0, pageNumber: 9 });
+  });
 });

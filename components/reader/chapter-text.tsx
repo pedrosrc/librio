@@ -1,6 +1,8 @@
 import { memo, type Ref } from "react";
 import type { ChapterBlock } from "@/lib/reading/chapter-blocks";
+import { paragraphSegments } from "@/lib/reading/highlights";
 import type { ColumnWidth, LineHeight } from "@/lib/reading/reading-settings";
+import type { Highlight } from "@/lib/reading/types";
 import type { Chapter } from "@/lib/text-reflow/types";
 
 type ChapterTextProps = {
@@ -12,6 +14,8 @@ type ChapterTextProps = {
   fontSize: number;
   lineHeight: LineHeight;
   columnWidth: ColumnWidth;
+  /** Highlights of this chapter, which never overlap one another. */
+  highlights: Highlight[];
 };
 
 /** Measured in characters of the reading font, so the measure stays the same at any font size. */
@@ -31,6 +35,7 @@ export const ChapterText = memo(function ChapterText({
   fontSize,
   lineHeight,
   columnWidth,
+  highlights,
 }: ChapterTextProps) {
   const firstParagraphIndex = blocks.find((block) => block.kind === "paragraph")?.paragraphIndex;
 
@@ -50,29 +55,50 @@ export const ChapterText = memo(function ChapterText({
         </h1>
       </header>
 
+      {/* Out of the tab order; the reader focuses a block to keep focus where a removed highlight was. */}
       {blocks.map((block) =>
         block.kind === "heading" ? (
           <h2
             key={block.paragraphIndex}
             data-paragraph-index={block.paragraphIndex}
-            className="scroll-mt-24 pt-4 font-serif text-headline-sm text-balance"
+            tabIndex={-1}
+            className="scroll-mt-24 pt-4 font-serif outline-none text-headline-sm text-balance"
           >
-            {block.text}
+            <HighlightedText block={block} highlights={highlights} />
           </h2>
         ) : (
           <p
             key={block.paragraphIndex}
             data-paragraph-index={block.paragraphIndex}
-            className={`scroll-mt-24 text-pretty hyphens-auto ${
+            tabIndex={-1}
+            className={`scroll-mt-24 text-pretty outline-none hyphens-auto ${
               block.paragraphIndex === firstParagraphIndex
                 ? "first-letter:float-left first-letter:pt-1 first-letter:pr-3 first-letter:font-serif first-letter:text-display-lg first-letter:leading-none first-letter:text-primary"
                 : ""
             }`}
           >
-            {block.text}
+            <HighlightedText block={block} highlights={highlights} />
           </p>
         ),
       )}
     </article>
   );
 });
+
+/** A block's text with its highlighted runs marked; each mark can be activated to act on its highlight. */
+function HighlightedText({ block, highlights }: { block: ChapterBlock; highlights: Highlight[] }) {
+  return paragraphSegments(block.text, block.paragraphIndex, highlights).map((segment, segmentIndex) =>
+    segment.highlightId ? (
+      <mark
+        key={segmentIndex}
+        data-highlight-id={segment.highlightId}
+        tabIndex={0}
+        className="cursor-pointer rounded-xs bg-highlight-amber text-on-highlight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      >
+        {segment.text}
+      </mark>
+    ) : (
+      segment.text
+    ),
+  );
+}

@@ -15,6 +15,11 @@ vi.mock("@/lib/reading/bookmark-repository", () => ({
   addBookmark: vi.fn(),
   removeBookmark: vi.fn(),
 }));
+vi.mock("@/lib/reading/highlight-repository", () => ({
+  listHighlights: vi.fn(async () => []),
+  saveHighlight: vi.fn(),
+  removeHighlight: vi.fn(),
+}));
 vi.mock("@/lib/reading/reading-progress-repository", () => ({
   getReadingProgress: vi.fn(),
   saveReadingProgress: vi.fn(),
