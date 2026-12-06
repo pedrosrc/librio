@@ -142,6 +142,29 @@ describe("LibrarySearch", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Não foi possível buscar");
   });
 
+  test("stops searching for a query once it changes", async () => {
+    const readBooks: string[] = [];
+    let finishFirstRead = () => {};
+    vi.mocked(getBookContent).mockImplementation((bookId) => {
+      readBooks.push(`${searchParams.get("q")}:${bookId}`);
+      if (readBooks.length > 1) return Promise.resolve(contents[bookId]);
+      // The first book is still being read when the query changes.
+      return new Promise((resolve) => {
+        finishFirstRead = () => resolve(contents[bookId]);
+      });
+    });
+    searchParams = new URLSearchParams("q=xyz");
+    const { rerender } = render(<LibrarySearch />);
+    await vi.waitFor(() => expect(readBooks).toEqual(["xyz:cartas"]));
+
+    searchParams = new URLSearchParams("q=abc");
+    rerender(<LibrarySearch />);
+    finishFirstRead();
+
+    expect(await screen.findByText("Nada encontrado para “abc”.")).toBeDefined();
+    expect(readBooks).toEqual(["xyz:cartas", "abc:cartas", "abc:ensaios", "abc:manuscrito"]);
+  });
+
   test("follows a query changed by navigating", async () => {
     searchParams = new URLSearchParams("q=rilke");
     const { rerender } = render(<LibrarySearch />);

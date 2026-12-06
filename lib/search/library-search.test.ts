@@ -73,11 +73,26 @@ describe("searchLibrary", () => {
     vi.mocked(getBookContent).mockImplementation(async (bookId) => (bookId === "cartas" ? cartas : undefined));
 
     const results = [];
-    for await (const result of searchLibrary("solidao")) results.push(result);
+    for await (const result of searchLibrary("solidao", new AbortController().signal)) results.push(result);
 
     expect(results.map(({ book: { id }, matchesBook, passageCount }) => [id, matchesBook, passageCount])).toEqual([
       ["cartas", false, 2],
       ["solidao", true, 0],
     ]);
+  });
+
+  test("stops reading books once the search is aborted", async () => {
+    vi.mocked(listBooks).mockResolvedValue([book("cartas", "Cartas"), book("outro", "Outro"), book("terceiro", "Terceiro")]);
+    const searchController = new AbortController();
+    vi.mocked(getBookContent).mockImplementation(async () => {
+      searchController.abort();
+      return cartas;
+    });
+
+    const results = [];
+    for await (const result of searchLibrary("solidao", searchController.signal)) results.push(result);
+
+    expect(results).toEqual([]);
+    expect(getBookContent).toHaveBeenCalledTimes(1);
   });
 });

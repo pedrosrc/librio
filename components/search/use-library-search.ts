@@ -22,28 +22,28 @@ export function useLibrarySearch(query: string): LibrarySearchState {
   useEffect(() => {
     if (!isSearchable) return;
 
-    let isCurrent = true;
+    const searchController = new AbortController();
+    const { signal } = searchController;
 
     async function search() {
       const results: BookSearchResult[] = [];
 
-      for await (const result of searchLibrary(foldedQuery)) {
-        if (!isCurrent) return;
+      for await (const result of searchLibrary(foldedQuery, signal)) {
+        if (signal.aborted) return;
 
         results.push(result);
         setOutcome({ foldedQuery, status: "searching", results: [...results] });
       }
 
-      if (isCurrent) setOutcome({ foldedQuery, status: "done", results });
+      if (!signal.aborted) setOutcome({ foldedQuery, status: "done", results });
     }
 
     search().catch(() => {
-      if (isCurrent) setOutcome({ foldedQuery, status: "failed", results: NO_RESULTS });
+      if (!signal.aborted) setOutcome({ foldedQuery, status: "failed", results: NO_RESULTS });
     });
 
-    return () => {
-      isCurrent = false;
-    };
+    // A search for an earlier query, or for a page no longer shown, stops reading books.
+    return () => searchController.abort();
   }, [foldedQuery, isSearchable]);
 
   if (!isSearchable) return { status: "idle", results: NO_RESULTS };

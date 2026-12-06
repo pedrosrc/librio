@@ -59,13 +59,21 @@ export function searchBook(book: Book, content: BookContent | undefined, foldedQ
 
 /**
  * Searches the books of the library one at a time, most recent first, yielding those where the
- * query occurs. The browser gets a turn between books, so the page stays responsive.
+ * query occurs. The browser gets a turn between books, so the page stays responsive, and the
+ * search stops as soon as `signal` is aborted, such as when the query changes.
  */
-export async function* searchLibrary(foldedQuery: string): AsyncGenerator<BookSearchResult> {
+export async function* searchLibrary(
+  foldedQuery: string,
+  signal: AbortSignal,
+): AsyncGenerator<BookSearchResult> {
   const books = await listBooks();
 
   for (const book of books) {
-    const result = searchBook(book, await getBookContent(book.id), foldedQuery);
+    if (signal.aborted) return;
+    const content = await getBookContent(book.id);
+    if (signal.aborted) return;
+
+    const result = searchBook(book, content, foldedQuery);
     if (result.matchesBook || result.passageCount > 0) yield result;
 
     await new Promise((resolve) => setTimeout(resolve, 0));
